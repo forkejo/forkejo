@@ -1,0 +1,5 @@
+# Images that reproduce.sh substitutes into the Dockerfile's FROM lines, pinned by the digest of their multi-platform index.
+# Update this file whenever a merged upstream release changes the images it builds with.
+# image <repository> <tag> <digest>
+image data.forgejo.org/oci/xx latest sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6
+image data.forgejo.org/oci/golang 1.26-alpine3.24 sha256:dde8e0cba37b3c6306a9b1a45c66edf82189af16c2c1a0cb33f7c59babb2e2f8
