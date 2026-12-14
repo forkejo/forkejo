@@ -37,4 +37,4 @@ The GitHub mirror also rebuilds published releases on a schedule and reports any
 - Release tags are signed with `git tag -s`.
 - `SHA256SUMS` is signed with GPG.
 - The release key is separate from personal commit keys. Its primary key is kept offline in two encrypted backups, and only a signing subkey is used for releases. Signing happens on the release manager's computer after all builds match, never in CI.
-- The key's fingerprint is published in `KEYS` and on keys.openpgp.org.
+- The release key is `E373 BB05 98A0 1DB2 68E6  922E 65C1 1E53 1BDD 74DF` (`Forkejo Releases <releases@forkejo.org>`). Its public key is in [KEYS](KEYS) and on keys.openpgp.org.
