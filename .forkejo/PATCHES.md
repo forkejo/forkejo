@@ -15,3 +15,4 @@ Every change the fork carries on top of upstream. Status: `planned`, `merged` (i
 | `fix/package-link-write-check` | Package settings link repositories without the write check | [#15638](https://codeberg.org/forgejo/forgejo/issues/15638) | planned |
 | `fix/release-form-keep-uploads` | Failed release form loses uploaded files | [#12159](https://codeberg.org/forgejo/forgejo/issues/12159), [#12221](https://codeberg.org/forgejo/forgejo/issues/12221) | planned |
 | `fix/failed-upload-kept` | Failed upload disappears and causes a JavaScript error | [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) | planned |
+| `fix/noreply-address-claim` | With email confirmation off, users can register another user's no-reply address and take over the attribution of their commits | – | planned |
