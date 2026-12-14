@@ -38,6 +38,8 @@ if (isProduction) {
     // argparse@2.0.1 - Python-2.0. It's used in the CLI file of markdown-it and js-yaml and not in the library code.
     // idiomorph@0.3.0. See https://github.com/bigskysoftware/idiomorph/pull/37
     excludePackages: 'argparse@2.0.1;idiomorph@0.3.0',
+    // Platform-specific optional packages are build tools that aren't bundled, and listing them makes the output depend on the build host.
+    excludePackagesStartingWith: '@esbuild/;fsevents@',
   }, (err, dependencies) => {
     if (err) {
       throw err;
