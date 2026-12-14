@@ -6,9 +6,9 @@ Every change the fork carries on top of upstream. Status: `planned`, `merged` (i
 |-|-|-|-|
 | `meta/fork-docs` | Fork documentation in `.forkejo/` | – | merged |
 | `meta/reproduce` | Script and pinned images for rebuilding releases | – | merged |
-| `fix/cross-build-fortify` | Cross-compiled release binaries are not fortified | not filed yet | merged |
-| `fix/licenses-host-independent` | `licenses.txt` depends on the build host's architecture | not filed yet | merged |
-| `fix/generate-host-arch` | `go generate` runs target-platform generators under emulation | not filed yet | merged |
+| `fix/cross-build-fortify` | Cross-compiled release binaries are not fortified | – | merged |
+| `fix/licenses-host-independent` | `licenses.txt` depends on the build host's architecture | – | merged |
+| `fix/generate-host-arch` | `go generate` runs target-platform generators under emulation | – | merged |
 | `fix/packages-public-only-admin-override` | Site admins' public-only package tokens keep the admin override | [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) | planned |
 | `fix/packages-public-only-limited-owners` | Public-only tokens work on packages of limited owners | [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) | planned |
 | `fix/package-link-accessible-repositories` | Package settings show names of private repositories | [#15637](https://codeberg.org/forgejo/forgejo/issues/15637), [PR #15601](https://codeberg.org/forgejo/forgejo/pulls/15601) | planned |
