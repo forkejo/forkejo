@@ -20,7 +20,7 @@ ENV GOTOOLCHAIN=auto
 COPY --from=xx / /
 ARG TARGETPLATFORM
 RUN apk --no-cache add clang lld
-RUN xx-apk --no-cache add gcc musl-dev
+RUN xx-apk --no-cache add gcc musl-dev fortify-headers
 ENV CGO_ENABLED=1
 RUN xx-go --wrap
 #
