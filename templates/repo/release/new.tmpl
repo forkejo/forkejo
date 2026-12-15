@@ -12,7 +12,7 @@
 			{{end}}
 		</div>
 		{{template "base/alert" .}}
-		<form class="ui form" action="{{.Link}}" method="post">
+		<form class="ui form form-fetch-action" action="{{.Link}}" method="post">
 			<div class="ui seven wide target">
 				<div class="inline field {{if .Err_TagName}}error{{end}}">
 					{{if .PageIsEditRelease}}
@@ -141,7 +141,7 @@
 									{{ctx.Locale.Tr "repo.release.cancel"}}
 								</a>
 								{{if .IsDraft}}
-									<button class="secondary button" type="submit" name="draft" value="{{ctx.Locale.Tr "repo.release.save_draft"}}">
+									<button class="secondary button" type="submit" data-quick-submit name="draft" value="{{ctx.Locale.Tr "repo.release.save_draft"}}">
 										{{ctx.Locale.Tr "repo.release.save_draft"}}
 									</button>
 									<button class="primary button">
@@ -161,7 +161,7 @@
 									{{ctx.Locale.Tr "repo.release.add_tag"}}
 								</button>
 							{{end}}
-							<button class="secondary button" name="draft" value="1">
+							<button class="secondary button" data-quick-submit name="draft" value="1">
 								{{ctx.Locale.Tr "repo.release.save_draft"}}
 							</button>
 							<button class="primary button">
