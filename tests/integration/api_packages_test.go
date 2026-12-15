@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"forgejo.org/models/db"
 	packages_model "forgejo.org/models/packages"
 	container_model "forgejo.org/models/packages/container"
+	repo_model "forgejo.org/models/repo"
 	unit_model "forgejo.org/models/unit"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
@@ -518,6 +520,43 @@ func TestPackageQuota(t *testing.T) {
 		uploadBlob(admin, "3", http.StatusCreated)
 		setting.Packages.LimitSizeContainer = limitSizeContainer
 	})
+}
+
+func TestPackageSettingsLinkRepository(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	admin := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
+	org := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 23})
+	user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5}) // user has package write access but can't write to the repositories
+	publicRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 40, OwnerID: org.ID, IsPrivate: false})
+	privateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 41, OwnerID: org.ID, IsPrivate: true})
+
+	require.NoError(t, db.Insert(db.DefaultContext, []*repo_model.RepoUnit{
+		{RepoID: publicRepo.ID, Type: unit_model.TypePackages},
+		{RepoID: privateRepo.ID, Type: unit_model.TypePackages},
+	}))
+
+	req := NewRequestWithBody(t, "PUT", fmt.Sprintf("/api/packages/%s/generic/link-package/1.0/file.bin", org.Name), bytes.NewReader([]byte{})).
+		AddBasicAuth(user.Name)
+	MakeRequest(t, req, http.StatusCreated)
+	p, err := packages_model.GetPackageByName(db.DefaultContext, org.ID, packages_model.TypeGeneric, "link-package")
+	require.NoError(t, err)
+
+	link := func(t *testing.T, doer *user_model.User, repoID, expected int64) {
+		t.Helper()
+		req := NewRequestWithValues(t, "POST", fmt.Sprintf("/%s/-/packages/generic/link-package/1.0/settings", org.Name), map[string]string{
+			"action":  "link",
+			"repo_id": strconv.FormatInt(repoID, 10),
+		})
+		loginUser(t, doer.Name).MakeRequest(t, req, http.StatusSeeOther)
+		assert.Equal(t, expected, unittest.AssertExistsAndLoadBean(t, &packages_model.Package{ID: p.ID}).RepoID)
+	}
+
+	link(t, user, privateRepo.ID, 0)
+	link(t, user, publicRepo.ID, 0)
+	link(t, admin, privateRepo.ID, privateRepo.ID)
+	link(t, user, privateRepo.ID, privateRepo.ID) // submitting the form unchanged keeps the link
+	link(t, user, 0, 0)
 }
 
 func TestPackageCleanup(t *testing.T) {
