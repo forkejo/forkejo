@@ -22,7 +22,7 @@ The fork removes these differences between build hosts:
 `.forkejo/reproduce.sh <tag>` rebuilds a release:
 
 1. Fetches only the tag into an empty repository and checks that `git describe` gives the tag. It doesn't check the tag's signature: do that first with `git verify-tag`.
-2. Replaces the images in `Dockerfile` with the digests in the tag's `.forkejo/reproduce.lock`, and stops if an image used up to the `build-env` stage is not pinned.
+2. Replaces the images in `Dockerfile` with the digests in the tag's `.forkejo/reproduce.lock`, and stops if an image used up to the `build-env` stage is not pinned. `data.forgejo.org` deletes replaced images, so a missing one is pulled from Docker Hub by the same digest.
 3. Builds `linux/amd64`, `linux/arm64` and `linux/arm/v6` without cache, with Podman or Docker. Nothing runs under emulation.
 4. Compresses each binary with upstream's pinned `gxz`, and writes `.sha256` files and `SHA256SUMS`.
 5. Records the Go, Node, npm and Alpine package versions of each build in `build/buildinfo.txt`.
