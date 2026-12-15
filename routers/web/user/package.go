@@ -15,6 +15,7 @@ import (
 	"forgejo.org/models/perm"
 	access_model "forgejo.org/models/perm/access"
 	repo_model "forgejo.org/models/repo"
+	"forgejo.org/models/unit"
 	"forgejo.org/modules/base"
 	"forgejo.org/modules/container"
 	"forgejo.org/modules/log"
@@ -441,6 +442,10 @@ func PackageSettingsPost(ctx *context.Context) {
 	switch form.Action {
 	case "link":
 		success := func() bool {
+			if form.RepoID == pd.Package.RepoID {
+				return true
+			}
+
 			repoID := int64(0)
 			if form.RepoID != 0 {
 				repo, err := repo_model.GetRepositoryByID(ctx, form.RepoID)
@@ -450,6 +455,15 @@ func PackageSettingsPost(ctx *context.Context) {
 				}
 
 				if repo.OwnerID != pd.Owner.ID {
+					return false
+				}
+
+				permission, err := access_model.GetUserRepoPermission(ctx, repo, ctx.Doer)
+				if err != nil {
+					log.Error("Error getting repository permission: %v", err)
+					return false
+				}
+				if !permission.CanWrite(unit.TypePackages) {
 					return false
 				}
 
