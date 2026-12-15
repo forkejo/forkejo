@@ -645,6 +645,8 @@ func NewReleasePost(ctx *context.Context) {
 		if err = release_service.UpdateRelease(ctx, ctx.Doer, ctx.Repo.GitRepo, rel, true, attachmentChanges.Values()); err != nil {
 			ctx.Data["Err_TagName"] = true
 			switch {
+			case models.IsErrProtectedTagName(err):
+				ctx.JSONError(ctx.Tr("repo.release.tag_name_protected"))
 			case repo_model.IsErrInvalidExternalURL(err):
 				ctx.RenderWithErr(ctx.Tr("repo.release.invalid_external_url", err.(repo_model.ErrInvalidExternalURL).ExternalURL), tplReleaseNew, &form)
 			default:
@@ -819,6 +821,8 @@ func EditReleasePost(ctx *context.Context) {
 	rel.HideArchiveLinks = form.HideArchiveLinks
 	if err = release_service.UpdateRelease(ctx, ctx.Doer, ctx.Repo.GitRepo, rel, false, attachmentChanges.Values()); err != nil {
 		switch {
+		case models.IsErrProtectedTagName(err):
+			ctx.JSONError(ctx.Tr("repo.release.tag_name_protected"))
 		case repo_model.IsErrInvalidExternalURL(err):
 			ctx.RenderWithErr(ctx.Tr("repo.release.invalid_external_url", err.(repo_model.ErrInvalidExternalURL).ExternalURL), tplReleaseNew, &form)
 		default:

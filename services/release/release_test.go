@@ -4,6 +4,7 @@
 package release
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -13,8 +14,10 @@ import (
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/git"
 	"forgejo.org/modules/gitrepo"
+	"forgejo.org/modules/repository"
 	"forgejo.org/modules/test"
 	"forgejo.org/services/attachment"
+	notify_service "forgejo.org/services/notify"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -473,13 +476,13 @@ func TestRelease_createTag(t *testing.T) {
 		IsPrerelease: false,
 		IsTag:        false,
 	}
-	_, err = createTag(db.DefaultContext, gitRepo, release, "")
+	_, err = createTag(db.DefaultContext, user, gitRepo, release, "")
 	require.NoError(t, err)
 	assert.NotEmpty(t, release.CreatedUnix)
 	releaseCreatedUnix := release.CreatedUnix
 	test.SleepTillNextSecond()
 	release.Note = "Changed note"
-	_, err = createTag(db.DefaultContext, gitRepo, release, "")
+	_, err = createTag(db.DefaultContext, user, gitRepo, release, "")
 	require.NoError(t, err)
 	assert.Equal(t, int64(releaseCreatedUnix), int64(release.CreatedUnix))
 
@@ -497,12 +500,12 @@ func TestRelease_createTag(t *testing.T) {
 		IsPrerelease: false,
 		IsTag:        false,
 	}
-	_, err = createTag(db.DefaultContext, gitRepo, release, "")
+	_, err = createTag(db.DefaultContext, user, gitRepo, release, "")
 	require.NoError(t, err)
 	releaseCreatedUnix = release.CreatedUnix
 	test.SleepTillNextSecond()
 	release.Title = "Changed title"
-	_, err = createTag(db.DefaultContext, gitRepo, release, "")
+	_, err = createTag(db.DefaultContext, user, gitRepo, release, "")
 	require.NoError(t, err)
 	assert.Less(t, int64(releaseCreatedUnix), int64(release.CreatedUnix))
 
@@ -520,15 +523,62 @@ func TestRelease_createTag(t *testing.T) {
 		IsPrerelease: true,
 		IsTag:        false,
 	}
-	_, err = createTag(db.DefaultContext, gitRepo, release, "")
+	_, err = createTag(db.DefaultContext, user, gitRepo, release, "")
 	require.NoError(t, err)
 	releaseCreatedUnix = release.CreatedUnix
 	test.SleepTillNextSecond()
 	release.Title = "Changed title"
 	release.Note = "Changed note"
-	_, err = createTag(db.DefaultContext, gitRepo, release, "")
+	_, err = createTag(db.DefaultContext, user, gitRepo, release, "")
 	require.NoError(t, err)
 	assert.Equal(t, int64(releaseCreatedUnix), int64(release.CreatedUnix))
+}
+
+type tagNotifier struct {
+	notify_service.NullNotifier
+	pushedBy  []int64
+	createdBy []int64
+}
+
+func (n *tagNotifier) PushCommits(_ context.Context, pusher *user_model.User, _ *repo_model.Repository, _ *repository.PushUpdateOptions, _ *repository.PushCommits) {
+	n.pushedBy = append(n.pushedBy, pusher.ID)
+}
+
+func (n *tagNotifier) CreateRef(_ context.Context, doer *user_model.User, _ *repo_model.Repository, _ git.RefName, _ string) {
+	n.createdBy = append(n.createdBy, doer.ID)
+}
+
+func TestUpdateRelease_tagCreatedByDoer(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	publisher := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+	doer := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+
+	gitRepo, err := gitrepo.OpenRepository(git.DefaultContext, repo)
+	require.NoError(t, err)
+	defer gitRepo.Close()
+
+	release := &repo_model.Release{
+		RepoID:      repo.ID,
+		Repo:        repo,
+		PublisherID: publisher.ID,
+		Publisher:   publisher,
+		TagName:     "v3.0.0",
+		Target:      "master",
+		Title:       "v3.0.0 is released",
+		IsDraft:     true,
+	}
+	require.NoError(t, CreateRelease(gitRepo, release, "", nil))
+
+	notifier := &tagNotifier{}
+	notify_service.RegisterNotifier(notifier)
+	defer notify_service.UnregisterNotifier(notifier)
+
+	release.IsDraft = false
+	require.NoError(t, UpdateRelease(db.DefaultContext, doer, gitRepo, release, false, nil))
+	assert.Equal(t, []int64{doer.ID}, notifier.pushedBy)
+	assert.Equal(t, []int64{doer.ID}, notifier.createdBy)
 }
 
 func TestCreateNewTag(t *testing.T) {
