@@ -1,0 +1,122 @@
+name: reproduce
+
+on:
+  push:
+    tags: ["v*-*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to rebuild, for example v17.0.3-1
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproduce-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  FORGE: https://forkejo.org/forkejo/forkejo
+  RELEASE_KEY: E373BB0598A01DB268E6922E65C11E531BDD74DF
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - name: Check out the build script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify the signature of the tag
+        run: |
+          git check-ref-format "refs/tags/$TAG"
+          git fetch --quiet --depth=1 "$FORGE.git" "+refs/tags/$TAG:refs/tags/$TAG"
+          gpg --batch --quiet --import .forkejo/KEYS
+          git verify-tag --raw "$TAG" 2>&1 | grep "^\[GNUPG:\] VALIDSIG .* $RELEASE_KEY\$"
+
+      - name: Rebuild
+        env:
+          CONTAINER: docker
+          OUT: ${{ runner.temp }}/out
+        run: .forkejo/reproduce.sh "$TAG"
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuild-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+
+  attest:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the release key
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .forkejo
+
+      - name: Download the rebuilds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: rebuilds
+
+      - name: Compare the builders
+        run: |
+          for arch in amd64 arm64; do
+            (cd "rebuilds/rebuild-$arch" && sha256sum --check --strict SHA256SUMS)
+          done
+          diff rebuilds/rebuild-amd64/SHA256SUMS rebuilds/rebuild-arm64/SHA256SUMS
+
+      - name: Compare with the signed release
+        run: |
+          status=$(curl -sSL -o SHA256SUMS -w '%{http_code}' "$FORGE/releases/download/$TAG/SHA256SUMS")
+          case $status in
+            200)
+              curl -fsSL -o SHA256SUMS.asc "$FORGE/releases/download/$TAG/SHA256SUMS.asc"
+              gpg --batch --quiet --import .forkejo/KEYS
+              gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | grep "^\[GNUPG:\] VALIDSIG .* $RELEASE_KEY\$"
+              diff SHA256SUMS rebuilds/rebuild-amd64/SHA256SUMS
+              result="identical to the signed release"
+              ;;
+            404)
+              result="not published yet, compare these checksums before signing"
+              ;;
+            *)
+              echo "::error::$FORGE answered $status"
+              exit 1
+              ;;
+          esac
+          {
+            echo "## $TAG: $result"
+            echo
+            echo "Rebuilt on amd64 and arm64 with identical results."
+            echo
+            echo '```'
+            cat rebuilds/rebuild-amd64/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the rebuild
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: rebuilds/rebuild-amd64/SHA256SUMS
