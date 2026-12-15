@@ -102,6 +102,63 @@ func TestGetOAuth2ApplicationByClientID(t *testing.T) {
 	assert.Nil(t, app)
 }
 
+func TestOAuth2ApplicationWithoutOwner(t *testing.T) {
+	const nonexistentOwnerID = 1234567890
+
+	defer unittest.OverrideFixtures("models/auth/TestOrphanedOAuth2Applications")()
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	_, err := db.GetEngine(db.DefaultContext).ID(1001).Cols("uid").Update(&auth_model.OAuth2Application{UID: nonexistentOwnerID})
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name   string
+		appID  int64
+		usable bool
+	}{
+		{"existing user", 1, true},
+		{"built-in", 1000, true},
+		{"built-in with a nonexistent owner", 1001, true},
+		{"nonexistent owner", 1002, false},
+		{"instance-wide", 1003, true},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Application{ID: tc.appID})
+			createdGrant, err := app.CreateGrant(db.DefaultContext, 4, "")
+			require.NoError(t, err)
+
+			foundApp, err := auth_model.GetOAuth2ApplicationByClientID(db.DefaultContext, app.ClientID)
+			if tc.usable {
+				require.NoError(t, err)
+				assert.Equal(t, app, foundApp)
+			} else {
+				assert.True(t, auth_model.IsErrOauthClientIDInvalid(err))
+			}
+
+			grant, err := auth_model.GetOAuth2GrantByID(db.DefaultContext, createdGrant.ID)
+			require.NoError(t, err)
+			if tc.usable {
+				require.NotNil(t, grant)
+				assert.Equal(t, createdGrant.ID, grant.ID)
+				assert.Equal(t, tc.appID, grant.ApplicationID)
+				assert.EqualValues(t, 4, grant.UserID)
+			} else {
+				assert.Nil(t, grant)
+			}
+		})
+	}
+
+	t.Run("nonexistent application", func(t *testing.T) {
+		createdGrant, err := (&auth_model.OAuth2Application{ID: unittest.NonexistentID}).CreateGrant(db.DefaultContext, 4, "")
+		require.NoError(t, err)
+
+		grant, err := auth_model.GetOAuth2GrantByID(db.DefaultContext, createdGrant.ID)
+		require.NoError(t, err)
+		assert.Nil(t, grant)
+	})
+}
+
 func TestCreateOAuth2Application(t *testing.T) {
 	require.NoError(t, unittest.PrepareTestDatabase())
 	app, err := auth_model.CreateOAuth2Application(db.DefaultContext, auth_model.CreateOAuth2ApplicationOptions{Name: "newapp", UserID: 1})
@@ -340,4 +397,57 @@ func TestOrphanedOAuth2Applications(t *testing.T) {
 	assert.EqualValues(t, 0, count)
 	unittest.AssertExistsIf(t, false, &auth_model.OAuth2Application{ID: 1002})
 	unittest.AssertExistsIf(t, true, &auth_model.OAuth2Application{ID: 1003})
+}
+
+func TestDeleteOAuth2RelictsByUserID(t *testing.T) {
+	defer unittest.OverrideFixtures("models/auth/TestOrphanedOAuth2Applications")()
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	createGrant := func(t *testing.T, appID, userID int64) (*auth_model.OAuth2Grant, *auth_model.OAuth2AuthorizationCode) {
+		t.Helper()
+		app := unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Application{ID: appID})
+		grant, err := app.CreateGrant(db.DefaultContext, userID, "")
+		require.NoError(t, err)
+		code, err := grant.GenerateNewAuthorizationCode(db.DefaultContext, "a", "", "")
+		require.NoError(t, err)
+		return grant, code
+	}
+	assertExists := func(t *testing.T, exists bool, grant *auth_model.OAuth2Grant, code *auth_model.OAuth2AuthorizationCode) {
+		t.Helper()
+		unittest.AssertExistsIf(t, exists, &auth_model.OAuth2Grant{ID: grant.ID})
+		unittest.AssertExistsIf(t, exists, &auth_model.OAuth2AuthorizationCode{ID: code.ID})
+	}
+
+	_, err := db.GetEngine(db.DefaultContext).ID(1001).Cols("uid").Update(&auth_model.OAuth2Application{UID: 2})
+	require.NoError(t, err)
+
+	ownedAppGrant, ownedAppCode := createGrant(t, 2, 4)
+	ownGrant, ownCode := createGrant(t, 1003, 2)
+	instanceWideGrant, instanceWideCode := createGrant(t, 1003, 4)
+	builtinGrant, builtinCode := createGrant(t, 1001, 4)
+
+	require.Error(t, auth_model.DeleteOAuth2RelictsByUserID(db.DefaultContext, 0))
+	unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Application{ID: 1003})
+	assertExists(t, true, instanceWideGrant, instanceWideCode)
+
+	require.NoError(t, auth_model.DeleteOAuth2RelictsByUserID(db.DefaultContext, 2))
+
+	unittest.AssertNotExistsBean(t, &auth_model.OAuth2Application{ID: 2})
+	assertExists(t, false, ownedAppGrant, ownedAppCode)
+	assertExists(t, false, &auth_model.OAuth2Grant{ID: 4}, &auth_model.OAuth2AuthorizationCode{ID: 2})
+	assertExists(t, false, ownGrant, ownCode)
+
+	for _, appID := range []int64{1, 1000, 1001, 1002, 1003} {
+		unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Application{ID: appID})
+	}
+	assertExists(t, true, &auth_model.OAuth2Grant{ID: 1}, &auth_model.OAuth2AuthorizationCode{ID: 1})
+	assertExists(t, true, instanceWideGrant, instanceWideCode)
+	assertExists(t, true, builtinGrant, builtinCode)
+
+	unittest.AssertNotExistsBean(t, &auth_model.OAuth2Application{UID: 4})
+	require.NoError(t, auth_model.DeleteOAuth2RelictsByUserID(db.DefaultContext, 4))
+
+	assertExists(t, false, instanceWideGrant, instanceWideCode)
+	assertExists(t, false, builtinGrant, builtinCode)
+	assertExists(t, true, &auth_model.OAuth2Grant{ID: 1}, &auth_model.OAuth2AuthorizationCode{ID: 1})
 }

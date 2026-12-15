@@ -8,6 +8,7 @@ import (
 
 	"forgejo.org/models"
 	"forgejo.org/models/actions"
+	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
 	"forgejo.org/models/organization"
 	"forgejo.org/models/unittest"
@@ -31,6 +32,12 @@ func TestDeleteOrganization(t *testing.T) {
 	unittest.AssertNotExistsBean(t, &organization.Organization{ID: 6})
 	unittest.AssertNotExistsBean(t, &organization.OrgUser{OrgID: 6})
 	unittest.AssertNotExistsBean(t, &organization.Team{OrgID: 6})
+	unittest.AssertNotExistsBean(t, &auth_model.OAuth2Application{ID: 1001})
+	unittest.AssertNotExistsBean(t, &auth_model.OAuth2Grant{ID: 1001})
+	unittest.AssertNotExistsBean(t, &auth_model.OAuth2AuthorizationCode{ID: 1001})
+	unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Application{ID: 1002})
+	unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Grant{ID: 1002})
+	unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2AuthorizationCode{ID: 1002})
 	unittest.AssertNotExistsBean(t, &actions.ActionRunnerToken{OwnerID: optional.Some[int64](6)})
 	unittest.AssertNotExistsBean(t, &user_model.Follow{FollowID: 6})
 	unittest.AssertNotExistsBean(t, &user_model.BlockedUser{UserID: 6})

@@ -1,0 +1,16 @@
+-
+  id: 1001
+  uid: 6 # owned by an organization that will be deleted
+  name: "Organization application"
+  client_id: "6f1c2c5e-6a0e-4c0c-9d53-3a3b7c1f0a01"
+  redirect_uris: '["https://example.com/org"]'
+  created_unix: 1772018142
+  updated_unix: 1772018142
+-
+  id: 1002
+  uid: 0
+  name: "Instance-wide application"
+  client_id: "6f1c2c5e-6a0e-4c0c-9d53-3a3b7c1f0a02"
+  redirect_uris: '["https://example.com/instance"]'
+  created_unix: 1772018142
+  updated_unix: 1772018142

@@ -1,0 +1,14 @@
+-
+  id: 1001
+  user_id: 1001
+  application_id: 1001
+  counter: 1
+  created_unix: 1772018142
+  updated_unix: 1772018142
+-
+  id: 1002
+  user_id: 1001
+  application_id: 1002
+  counter: 1
+  created_unix: 1772018142
+  updated_unix: 1772018142
