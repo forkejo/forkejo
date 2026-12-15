@@ -5,6 +5,7 @@ Every change the fork carries on top of upstream. Status: `planned`, `merged` (i
 | Branch | Problem | Upstream | Status |
 |-|-|-|-|
 | `meta/fork-docs` | Fork documentation in `.forkejo/` | – | merged |
+| `meta/readme` | README of the fork | – | merged |
 | `fix/package-link-accessible-repositories` | Package settings show names of private repositories | [#15637](https://codeberg.org/forgejo/forgejo/issues/15637), [PR #15601](https://codeberg.org/forgejo/forgejo/pulls/15601) (closed) | merged |
 | `fix/package-link-write-check` | Package settings link repositories without the write check | [#15638](https://codeberg.org/forgejo/forgejo/issues/15638) | merged |
 | `fix/package-buffer-temp-file` | Failed uploads of large packages leave temporary files behind | [PR #15594](https://codeberg.org/forgejo/forgejo/pulls/15594) (closed) | merged |
