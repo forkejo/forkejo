@@ -5,6 +5,7 @@ Every change the fork carries on top of upstream. Status: `planned`, `merged` (i
 | Branch | Problem | Upstream | Status |
 |-|-|-|-|
 | `meta/fork-docs` | Fork documentation in `.forkejo/` | – | merged |
+| `meta/readme` | README of the fork | – | merged |
 | `meta/reproduce` | Script and pinned images for rebuilding releases | – | merged |
 | `fix/cross-build-fortify` | Cross-compiled release binaries are not fortified | – | merged |
 | `fix/licenses-host-independent` | `licenses.txt` depends on the build host's architecture | – | merged |

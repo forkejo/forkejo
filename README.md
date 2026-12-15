@@ -1,46 +1,55 @@
-<div align="center">
-    <img src="./assets/logo.svg" alt="" width="192" align="center" />
-    <h1 align="center">Welcome to Forgejo</h1>
-</div>
+# Forkejo
 
-Hi there! Tired of big platforms playing monopoly?
-Providing Git hosting for your project, friends, company or community?
-**Forgejo** (/for'd&#865;ʒe.jo/ inspired by forĝejo – the Esperanto word for *forge*) has you covered with its intuitive interface,
-light and easy hosting and a lot of built-in functionality.
+<img src="https://forkejo.org/forkejo/branding/raw/branch/main/logo.svg" alt="Forkejo logo" width="192">
 
-Forgejo was [created in 2022](https://forgejo.org/2022-12-15-hello-forgejo/)
-because we think that the project should be owned by an independent community.
-If you second that, then Forgejo is for you!
-Our promise: **Independent Free/Libre Software forever!**
+Forkejo is a security-focused fork of [Forgejo](https://forgejo.org/) with security vulnerabilities fixed. It adopts best practices and follows code quality and correctness.
 
-## What does Forgejo offer?
+## Forkejo vs Forgejo
 
-If you like any of the following, Forgejo is literally meant for you:
+### Fixed in v17.0.3-1
 
-- Lightweight: Forgejo can easily be hosted on nearly **every machine**.
-  Running on a Raspberry? Small cloud instance? No problem!
-- Project management: Besides Git hosting, Forgejo offers issues,
-  pull requests, wikis, kanban boards and much more to **coordinate with your team**.
-- Publishing: Have something to share? Use **releases** to host your software for download,
-  or use the **package registry** to publish it for docker, npm and many other package managers.
-- Customizable: Want to change your look? Change some settings?
-  There are many **config switches** to make Forgejo work exactly like you want.
-- Powerful: Organizations & team permissions, CI integration, Code Search, LDAP, OAuth and much more.
-  If you have **advanced needs**, Forgejo has you covered.
-- Privacy: From update checker to default settings: Forgejo is built to be **privacy first** for you and your crew.
-- Federation: (WIP) We are actively working to connect software forges with each other through **ActivityPub**,
-  and create a collaborative network of personal instances.
+| Forkejo                                                                                             | Forgejo        |
+| --------------------------------------------------------------------------------------------------- | -------------- |
+| C code in the arm64 and arm-6 binaries is hardened with `_FORTIFY_SOURCE`, like in the amd64 binary | No issue or PR |
+| The list of licenses inside the binary no longer depends on the computer that built it              | No issue or PR |
+| Building for another architecture no longer runs code generators under emulation                    | No issue or PR |
 
-## Learn more
+### Fixed in the next release
 
-Dive into the [documentation](https://forgejo.org/docs/latest/), subscribe to releases and blog post on [our website](https://forgejo.org), <a href="https://floss.social/@forgejo" rel="me">find us on the Fediverse</a> or hop into [our Matrix room](https://matrix.to/#/#forgejo-chat:matrix.org) if you have any questions or want to get involved.
+| Forkejo                                                                                                         | Forgejo                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Package settings list only repositories that you can access. They showed names of private repositories          | [#15637](https://codeberg.org/forgejo/forgejo/issues/15637), open. Proposed in [#15601](https://codeberg.org/forgejo/forgejo/pulls/15601)                                                                   |
+| Linking a package to a repository in the web interface requires write access to the repository, like in the API | [#15638](https://codeberg.org/forgejo/forgejo/issues/15638), open                                                                                                                                           |
+| Failed uploads of large packages don't leave temporary files behind, which could fill the disk                  | Not fixed. Proposed in [#15594](https://codeberg.org/forgejo/forgejo/pulls/15594)                                                                                                                           |
+| Deleting an organization also deletes its settings, including the private keys that sign its packages           | Not fixed. Proposed in [#15596](https://codeberg.org/forgejo/forgejo/pulls/15596)                                                                                                                           |
+| Shutdown doesn't hang when incoming email is being fetched or the mail server doesn't respond                   | Partly fixed in [#15622](https://codeberg.org/forgejo/forgejo/pulls/15622), merged on 2026-12-12 and not released yet. Proposed in [#15600](https://codeberg.org/forgejo/forgejo/pulls/15600) on 2026-12-10 |
+| Uploaded files stay in the release form when saving the release fails                                           | [#12159](https://codeberg.org/forgejo/forgejo/issues/12159) and [#12221](https://codeberg.org/forgejo/forgejo/issues/12221), open. Proposed in [#15642](https://codeberg.org/forgejo/forgejo/pulls/15642)   |
+
+### Planned fixes
+
+| Forkejo                                                                                                       | Forgejo                                                           |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| A site admin's access token that is limited to public packages can't be used to change other owners' packages | [#15635](https://codeberg.org/forgejo/forgejo/issues/15635), open |
+| Access tokens that are limited to public packages don't work on packages of owners with limited visibility    | [#15636](https://codeberg.org/forgejo/forgejo/issues/15636), open |
+| A file that fails to upload stays in the upload box instead of disappearing with a JavaScript error           | [#15640](https://codeberg.org/forgejo/forgejo/issues/15640), open |
+| Stricter checks of the email addresses that users can add                                                     | No issue or PR                                                    |
+
+The Forgejo column was last checked on 2026-12-15. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
+
+Three more security vulnerabilities have been discovered and are waiting for triage by Forgejo's security team.
+
+### Infrastructure and signing
+
+| Forkejo                                                                                                                                                                                                                                                                                                        | Forgejo                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Each release is built on two computers, an arm64 Mac and an amd64 Linux machine, and the checksums have to match. Anyone can repeat the build with [one script](.forkejo/reproduce.sh)                                                                                                                         | A release can be rebuilt with `make reproduce-build`. The [release process](https://forgejo.org/docs/latest/contributor/release/) doesn't mention an independent rebuild before publishing             |
+| Builds start without a cache, from container images pinned by their digest                                                                                                                                                                                                                                     | Builds run in CI, in a Debian container that is created for each job and destroyed afterwards                                                                                                          |
+| Checksums are signed on the release manager's computer, never in CI. The primary key is kept offline, and releases are signed with a subkey                                                                                                                                                                    | Binaries are signed in CI with a subkey, on a separate Forgejo instance that [isn't publicly accessible](https://forgejo.org/docs/latest/contributor/release/)                                         |
+| Release tags and all of the fork's commits are signed                                                                                                                                                                                                                                                          | Release tags are lightweight, so they can't be signed. Commits don't have to be signed                                                                                                                 |
+| The server runs NixOS. Its whole system is described in one configuration, where every change is a signed commit. The root filesystem is in RAM, so changes made by hand disappear after a reboot. Logging in requires an SSH key that can't leave the admin's Secure Enclave and asks for Touch ID every time | CI runs on a Debian server at Hetzner, a virtual machine at Octopuce and a machine at Codeberg, according to the [infrastructure documentation](https://code.forgejo.org/infrastructure/documentation) |
+
+[RELEASES.md](.forkejo/RELEASES.md) describes how releases are built, signed and verified.
 
 ## License
 
-Forgejo is distributed under the terms of the [GPL version 3.0](LICENSE) or any later version.
-
-The agreement for this license [was documented in June 2023](https://codeberg.org/forgejo/governance/pulls/24) and implemented during the development of Forgejo v9.0. All Forgejo versions before v9.0 are distributed under the MIT license.
-
-## Get involved
-
-If you are interested in making Forgejo better, either by reporting a bug or by changing the governance, please [take a look at the contribution guide](CONTRIBUTING.md).
+[GPLv3.0](LICENSE) or any later version.
