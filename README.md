@@ -55,3 +55,10 @@ Three more security vulnerabilities have been discovered and are waiting for tri
 ## License
 
 [GPLv3.0](LICENSE) or any later version.
+
+## Pin of shame
+
+<img src="https://forkejo.org/forkejo/forkejo/attachments/f1d76a9e-79a2-4faf-bbde-2c9fb5aba71e" alt="From my perspective the only clown here is you" width="400" />
+<img src="https://forkejo.org/forkejo/forkejo/attachments/0b5c6411-aa09-46ab-8497-8aebfc46056e" alt="I'm 100% fine with insulting genAI fanboys for the record, though banning is preferrable; crystal reacted with 💯" width="400" />
+
+don't forget Forgejo maintainers trade your security for their delusions
