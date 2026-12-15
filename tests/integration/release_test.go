@@ -246,8 +246,9 @@ func TestEditReleaseDraft(t *testing.T) {
 
 	// Buttons that should be present
 	page.AssertElement(t, `form a.danger.button[data-modal-id="delete-release"]`, true)
-	page.AssertElement(t, `form a.button[href$="/releases"]`, true) // Cancel
-	page.AssertElement(t, `form .button[name="draft"]`, true)       // Save draft
+	page.AssertElement(t, `form a.button[href$="/releases"]`, true)       // Cancel
+	page.AssertElement(t, `form .button[name="draft"]`, true)             // Save draft
+	page.AssertElement(t, `form [name="draft"][data-quick-submit]`, true) // Ctrl+Enter saves the draft
 	assert.Contains(t, page.Find(`form .primary.button`).Text(), "Publish release")
 
 	// Buttons that should not be present
