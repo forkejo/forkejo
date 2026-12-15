@@ -4,7 +4,7 @@
 
 Forkejo is a security-focused fork of [Forgejo](https://forgejo.org/) with security vulnerabilities fixed. It adopts best practices and follows code quality and correctness.
 
-Forkejo is reproducible.
+Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/forkejo-builds/rebuild/actions), [by GitHub](https://github.com/forkejo/forkejo/actions) (with provenance attested).
 
 ## Forkejo vs Forgejo
 
@@ -29,16 +29,17 @@ Forkejo is reproducible.
 
 ### Planned fixes
 
-| Issue                                                                                                                                  | Forgejo                         |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Reported 2026-12-12, not landed |
-| [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Reported 2026-12-12, not landed |
-| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Reported 2026-12-12, not landed |
-| Stricter checks of email addresses                                                                                                     | Not reported                    |
+| Issue                                                                                                                                  | Forgejo                           |
+| -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Reported 2026-12-12, not landed   |
+| [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Reported 2026-12-12, not landed   |
+| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Reported 2026-12-12, not landed   |
+| Stricter checks of email addresses                                                                                                     | Not reported                      |
+| **Three more security vulnerabilities have been discovered and privately disclosed**                                                   | Waiting for Forgejo security team |
 
 The Forgejo column was last checked on 2026-12-15. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
 
-Three more security vulnerabilities have been discovered and are waiting for triage by Forgejo's security team.
+**Three more security vulnerabilities have been discovered and are waiting for triage by Forgejo's security team.**
 
 ### Infrastructure and signing
 
