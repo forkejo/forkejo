@@ -44,6 +44,15 @@ asset_suffix() {
 	esac
 }
 
+# data.forgejo.org mirrors these Docker Hub images and deletes versions that have been replaced.
+original_repository() {
+	case $1 in
+		data.forgejo.org/oci/golang) echo docker.io/library/golang ;;
+		data.forgejo.org/oci/xx) echo docker.io/tonistiigi/xx ;;
+		*) return 1 ;;
+	esac
+}
+
 [ $# -ge 1 ] || usage
 tag=$1
 shift
@@ -198,6 +207,28 @@ unpinned=$(awk -v target=build-env '
 ' "$dockerfile")
 [ -z "$unpinned" ] || fail "images missing from $lock_source: $unpinned"
 
+pinned_images=$(awk '
+	toupper($1) == "FROM" {
+		for (i = 2; i <= NF; i++) {
+			if ($i ~ /@sha256:[0-9a-f]+$/) {
+				print $i
+			}
+		}
+		if (tolower($NF) == "build-env") {
+			exit
+		}
+	}
+' "$dockerfile" | sort -u)
+for pinned_image in $pinned_images; do
+	"$engine" pull "$pinned_image" >/dev/null 2>&1 && continue
+	original=$(original_repository "${pinned_image%@*}") || fail "can't pull $pinned_image"
+	original=$original@${pinned_image#*@}
+	log "can't pull $pinned_image, trying $original"
+	"$engine" pull "$original" >/dev/null || fail "can't pull $original"
+	sed "s|$pinned_image|$original|" "$dockerfile" > "$dockerfile.new"
+	mv "$dockerfile.new" "$dockerfile"
+done
+
 gxz=$(sed -n 's/^GXZ_PACKAGE ?= \([^ ]*\).*/\1/p' "$src/Makefile")
 [ -n "$gxz" ] || fail "GXZ_PACKAGE not found in the Makefile"
 
@@ -238,8 +269,10 @@ for platform in "${platforms[@]}"; do
 
 	log "building $asset"
 	"$engine" build --no-cache --platform "$platform" --target build-env "${build_args[@]}" \
-		-f "$dockerfile" -t "$image" "$src" > "$buildlog" 2>&1 ||
+		-f "$dockerfile" -t "$image" "$src" > "$buildlog" 2>&1 || {
+		tail -n 30 "$buildlog" >&2
 		fail "building $asset failed, see $buildlog"
+	}
 
 	container=$("$engine" create "$image" 2>>"$buildlog")
 	"$engine" cp "$container:/go/src/forgejo.org/gitea" "$out/$asset" 2>>"$buildlog"
