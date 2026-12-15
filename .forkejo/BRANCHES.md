@@ -2,12 +2,12 @@
 
 History is never rewritten. Upstream is merged into the fork, and fixes are merged into the fork's branches. Nothing is rebased, so signatures and links stay valid.
 
-| Branch | Contents |
-|-|-|
-| `upstream/forgejo`, `upstream/v17.0/forgejo` | Upstream, read-only |
-| `main` | Upstream `forgejo` and all fixes |
-| `v17.0/forkejo` | Upstream release tags of v17.0 and the fixes that apply to v17.0 |
-| `fix/<name>`, `meta/<name>` | One change each |
+| Branch                                       | Contents                                                         |
+| -------------------------------------------- | ---------------------------------------------------------------- |
+| `upstream/forgejo`, `upstream/v17.0/forgejo` | Upstream, read-only                                              |
+| `main`                                       | Upstream `forgejo` and all fixes                                 |
+| `v17.0/forkejo`                              | Upstream release tags of v17.0 and the fixes that apply to v17.0 |
+| `fix/<name>`, `meta/<name>`                  | One change each                                                  |
 
 ## Merging upstream
 
