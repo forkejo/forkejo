@@ -62,9 +62,9 @@ func createNewReleaseTarget(t *testing.T, session *TestSession, repoURL, tag, ti
 	}
 	req = NewRequestWithValues(t, "POST", link, postData)
 
-	resp = session.MakeRequest(t, req, http.StatusSeeOther)
+	resp = session.MakeRequest(t, req, http.StatusOK)
 
-	test.RedirectURL(resp) // check that redirect URL exists
+	assert.NotEmpty(t, test.RedirectURL(resp))
 }
 
 func checkLatestReleaseAndCount(t *testing.T, session *TestSession, repoURL, version, label string, count int) {
@@ -170,6 +170,23 @@ func TestDeleteRelease(t *testing.T) {
 	}
 }
 
+func TestCreateReleaseExistingTag(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	session := loginUser(t, "user2")
+	req := NewRequestWithValues(t, "POST", "/user2/repo1/releases/new", map[string]string{
+		"tag_name":   "v1.1",
+		"tag_target": "master",
+		"title":      "duplicate",
+	})
+	resp := session.MakeRequest(t, req, http.StatusBadRequest)
+
+	var result map[string]string
+	DecodeJSON(t, resp, &result)
+	assert.Equal(t, translation.NewLocale("en-US").TrString("repo.release.tag_name_already_exist"), result["errorMessage"])
+	unittest.AssertCount(t, &repo_model.Release{RepoID: 1, LowerTagName: "v1.1"}, 1)
+}
+
 func TestCreateReleasePreRelease(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 
@@ -204,6 +221,23 @@ func TestEditRelease(t *testing.T) {
 	page.AssertElement(t, `form button[name="tag_only"]`, false) // Create tag
 }
 
+func TestEditReleaseInvalidExternalURL(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	session := loginUser(t, "user2")
+	req := NewRequestWithValues(t, "POST", "/user2/repo1/releases/edit/v1.1", map[string]string{
+		"title":                   "testing-release",
+		"attachment-new-name-1":   "external",
+		"attachment-new-exturl-1": "javascript:alert(1)",
+	})
+	resp := session.MakeRequest(t, req, http.StatusBadRequest)
+
+	var result map[string]string
+	DecodeJSON(t, resp, &result)
+	assert.Contains(t, result["errorMessage"], "javascript:alert(1)")
+	unittest.AssertCount(t, &repo_model.Attachment{ReleaseID: 1, Name: "external"}, 0)
+}
+
 func TestEditReleaseDraft(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 
@@ -212,8 +246,9 @@ func TestEditReleaseDraft(t *testing.T) {
 
 	// Buttons that should be present
 	page.AssertElement(t, `form a.danger.button[data-modal-id="delete-release"]`, true)
-	page.AssertElement(t, `form a.button[href$="/releases"]`, true) // Cancel
-	page.AssertElement(t, `form .button[name="draft"]`, true)       // Save draft
+	page.AssertElement(t, `form a.button[href$="/releases"]`, true)       // Cancel
+	page.AssertElement(t, `form .button[name="draft"]`, true)             // Save draft
+	page.AssertElement(t, `form [name="draft"][data-quick-submit]`, true) // Ctrl+Enter saves the draft
 	assert.Contains(t, page.Find(`form .primary.button`).Text(), "Publish release")
 
 	// Buttons that should not be present
