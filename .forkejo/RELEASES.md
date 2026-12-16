@@ -37,11 +37,19 @@ Container images and the source tarball are not covered yet.
 
 ## Verification
 
-Planned: a release is published only when these three builds produce identical `SHA256SUMS`:
+A release is published only when these builds produce identical `SHA256SUMS`:
 
-1. The fork's own forge runner.
-2. GitHub Actions on the GitHub mirror, which also publishes artifact attestations. Release tags have to be pushed to the mirror for this.
-3. A local build by the release manager.
+1. A local build by the release manager.
+2. Two machines rented for a single job, one at Hetzner and one at Vultr, started by [forkejo-builds/rebuild](https://forkejo.org/forkejo-builds/rebuild) on the fork's forge. That account owns nothing else, so neither the machines nor the service that rents them can change the fork or its releases.
+3. GitHub Actions on the GitHub mirror, on amd64 and arm64 runners, which also publishes artifact attestations. Release tags have to be pushed to the mirror for this.
+
+To check that a downloaded file matches what GitHub Actions built from the release tag:
+
+```sh
+gh attestation verify forgejo-17.0.3-1-linux-amd64.xz --repo forkejo/forkejo
+```
+
+v17.0.3-1 was published after the local build only. GitHub Actions rebuilt it on 2026-12-15, and Hetzner and Vultr (Debian 12, Podman 4.3) on 2026-12-16, and all matched its signed `SHA256SUMS`.
 
 Once the toolchain is archived, the GitHub mirror also rebuilds published releases on a schedule and reports any difference.
 
