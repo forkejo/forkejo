@@ -44,6 +44,11 @@ asset_suffix() {
 	esac
 }
 
+fail_with_log() {
+	tail -n 30 "$buildlog" >&2
+	fail "$1, see $buildlog"
+}
+
 # data.forgejo.org mirrors these Docker Hub images and deletes versions that have been replaced.
 original_repository() {
 	case $1 in
@@ -238,6 +243,12 @@ if [ -n "${GOPROXY:-}" ]; then
 fi
 if [ "$engine" = docker ]; then
 	build_args+=(--load)
+else
+	# Podman 4.3 sets BUILDPLATFORM to the target platform in FROM and allows only 1024 open files.
+	build_args+=(
+		--build-arg "BUILDPLATFORM=linux/$(podman info --format '{{.Host.Arch}}')"
+		--ulimit nofile=65536:65536
+	)
 fi
 
 mkdir -p "$out/build"
@@ -269,10 +280,8 @@ for platform in "${platforms[@]}"; do
 
 	log "building $asset"
 	"$engine" build --no-cache --platform "$platform" --target build-env "${build_args[@]}" \
-		-f "$dockerfile" -t "$image" "$src" > "$buildlog" 2>&1 || {
-		tail -n 30 "$buildlog" >&2
-		fail "building $asset failed, see $buildlog"
-	}
+		-f "$dockerfile" -t "$image" "$src" > "$buildlog" 2>&1 ||
+		fail_with_log "building $asset failed"
 
 	container=$("$engine" create "$image" 2>>"$buildlog")
 	"$engine" cp "$container:/go/src/forgejo.org/gitea" "$out/$asset" 2>>"$buildlog"
@@ -286,7 +295,7 @@ for platform in "${platforms[@]}"; do
 	"$engine" run --rm -i "$image" sh -c \
 		"GOOS=\$(go env GOHOSTOS) GOARCH=\$(go env GOHOSTARCH) CGO_ENABLED=0 go run $gxz -9" \
 		< "$out/$asset" > "$out/$asset.xz" 2>>"$buildlog" ||
-		fail "compressing $asset failed, see $buildlog"
+		fail_with_log "compressing $asset failed"
 
 	{
 		echo
@@ -294,7 +303,7 @@ for platform in "${platforms[@]}"; do
 		"$engine" run --rm --network=none -e "TARGETPLATFORM=$platform" "$image" sh -c \
 			'go version; echo "node $(node --version)"; echo "npm $(npm --version)"; echo; echo "build platform packages:"; apk info -v | LC_ALL=C sort; echo; echo "target platform packages:"; xx-apk info -v | LC_ALL=C sort' \
 			2>>"$buildlog"
-	} >> "$buildinfo" || fail "recording the toolchain of $asset failed, see $buildlog"
+	} >> "$buildinfo" || fail_with_log "recording the toolchain of $asset failed"
 
 	"$engine" image rm -f "$image" >/dev/null
 done
