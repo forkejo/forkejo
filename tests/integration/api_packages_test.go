@@ -16,6 +16,8 @@ import (
 	"forgejo.org/models/db"
 	packages_model "forgejo.org/models/packages"
 	container_model "forgejo.org/models/packages/container"
+	"forgejo.org/models/perm"
+	repo_model "forgejo.org/models/repo"
 	unit_model "forgejo.org/models/unit"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
@@ -192,6 +194,112 @@ func TestPackageAPI(t *testing.T) {
 			AddTokenAuth(tokenWritePackage)
 		MakeRequest(t, req, http.StatusNoContent)
 	})
+}
+
+func TestPackageAPIRepositoryAccess(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	owner := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+	publicRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+	privateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 2})
+	require.False(t, publicRepo.IsPrivate)
+	require.True(t, privateRepo.IsPrivate)
+
+	packageName := "test-package"
+	packageVersion := "1.0.0"
+
+	req := NewRequestWithBody(t, "PUT", fmt.Sprintf("/api/packages/%s/generic/%s/%s/file.bin", owner.Name, packageName, packageVersion), bytes.NewReader([]byte{})).
+		AddBasicAuth(owner.Name)
+	MakeRequest(t, req, http.StatusCreated)
+
+	p, err := packages_model.GetPackageByName(db.DefaultContext, owner.ID, packages_model.TypeGeneric, packageName)
+	require.NoError(t, err)
+
+	ownerContext := NewAPITestContext(t, owner.Name, privateRepo.Name, auth_model.AccessTokenScopeWriteRepository)
+	doAPIAddCollaborator(ownerContext, "user4", perm.AccessModeRead)(t)
+
+	testCases := []struct {
+		name             string
+		token            string
+		hasPrivateAccess bool
+	}{
+		{
+			name: "Anonymous",
+		},
+		{
+			name:  "UnrelatedUser",
+			token: getUserToken(t, "user5", auth_model.AccessTokenScopeReadPackage),
+		},
+		{
+			name:             "Owner",
+			token:            getUserToken(t, owner.Name, auth_model.AccessTokenScopeReadPackage),
+			hasPrivateAccess: true,
+		},
+		{
+			name:  "OwnerPublicOnlyAccessToken",
+			token: getUserToken(t, owner.Name, auth_model.AccessTokenScopeReadPackage, auth_model.AccessTokenScopePublicOnly),
+		},
+		{
+			name: "OwnerPublicOnlyOAuth2Token",
+			token: createOAuth2Token(t, loginUser(t, owner.Name), []auth_model.AccessTokenScope{
+				auth_model.AccessTokenScopeReadPackage,
+				auth_model.AccessTokenScopePublicOnly,
+			}),
+		},
+		{
+			name:             "Collaborator",
+			token:            getUserToken(t, "user4", auth_model.AccessTokenScopeReadPackage),
+			hasPrivateAccess: true,
+		},
+		{
+			name:  "CollaboratorPublicOnlyAccessToken",
+			token: getUserToken(t, "user4", auth_model.AccessTokenScopeReadPackage, auth_model.AccessTokenScopePublicOnly),
+		},
+	}
+
+	for _, repo := range []*repo_model.Repository{publicRepo, privateRepo} {
+		require.NoError(t, packages_model.SetRepositoryLink(db.DefaultContext, p.ID, repo.ID))
+
+		for _, testCase := range testCases {
+			assertRepository := func(t *testing.T, apiPackage *api.Package) {
+				t.Helper()
+				if repo.IsPrivate && !testCase.hasPrivateAccess {
+					assert.Nil(t, apiPackage.Repository)
+				} else if assert.NotNil(t, apiPackage.Repository) {
+					assert.Equal(t, repo.ID, apiPackage.Repository.ID)
+				}
+			}
+
+			t.Run(repo.Name+"/"+testCase.name+"/ListPackages", func(t *testing.T) {
+				defer tests.PrintCurrentTest(t)()
+
+				req := NewRequest(t, "GET", fmt.Sprintf("/api/v1/packages/%s", owner.Name))
+				if testCase.token != "" {
+					req.AddTokenAuth(testCase.token)
+				}
+				resp := MakeRequest(t, req, http.StatusOK)
+
+				var apiPackages []*api.Package
+				DecodeJSON(t, resp, &apiPackages)
+				require.Len(t, apiPackages, 1)
+				assertRepository(t, apiPackages[0])
+			})
+
+			t.Run(repo.Name+"/"+testCase.name+"/GetPackage", func(t *testing.T) {
+				defer tests.PrintCurrentTest(t)()
+
+				req := NewRequest(t, "GET", fmt.Sprintf("/api/v1/packages/%s/generic/%s/%s", owner.Name, packageName, packageVersion))
+				if testCase.token != "" {
+					req.AddTokenAuth(testCase.token)
+				}
+				resp := MakeRequest(t, req, http.StatusOK)
+
+				var apiPackage *api.Package
+				DecodeJSON(t, resp, &apiPackage)
+				assertRepository(t, apiPackage)
+			})
+		}
+	}
 }
 
 func TestPackageAccess(t *testing.T) {
