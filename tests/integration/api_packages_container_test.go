@@ -28,6 +28,7 @@ import (
 	"forgejo.org/modules/setting"
 	api "forgejo.org/modules/structs"
 	"forgejo.org/modules/test"
+	"forgejo.org/services/authz"
 	packages_service "forgejo.org/services/packages"
 	"forgejo.org/tests"
 
@@ -1069,7 +1070,7 @@ func TestPackageContainer(t *testing.T) {
 		t.Run("PushVersionToUnlinkedRepo", func(t *testing.T) {
 			// unlink previously auto-linked package
 			require.NoError(t,
-				packages_service.UnlinkFromRepository(t.Context(), linkedPackage, user),
+				packages_service.UnlinkFromRepository(t.Context(), linkedPackage, user, &authz.AllAccessAuthorizationReducer{}),
 			)
 			// test if correctly unlinked
 			checkPackageForUnlinked, err := packages_model.GetPackageByName(t.Context(), user.ID, packages_model.TypeContainer, repo.Name)
