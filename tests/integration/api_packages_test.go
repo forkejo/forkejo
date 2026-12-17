@@ -235,11 +235,16 @@ func TestPackageSettings(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, packages_model.SetRepositoryLink(db.DefaultContext, p.ID, privateRepo.ID))
 
+		resp := loginUser(t, admin.Name).MakeRequest(t, NewRequest(t, "GET", settingsURL), http.StatusOK)
+		repoID, _ := NewHTMLParser(t, resp.Body).Find(`input[name="repo_id"]`).Attr("value")
+		assert.Equal(t, fmt.Sprint(privateRepo.ID), repoID)
+
 		session := loginUser(t, user.Name)
-		resp := session.MakeRequest(t, NewRequest(t, "GET", settingsURL), http.StatusOK)
+		resp = session.MakeRequest(t, NewRequest(t, "GET", settingsURL), http.StatusOK)
 		assert.NotContains(t, resp.Body.String(), privateRepo.Name)
 
-		repoID, _ := NewHTMLParser(t, resp.Body).Find(`input[name="repo_id"]`).Attr("value")
+		repoID, _ = NewHTMLParser(t, resp.Body).Find(`input[name="repo_id"]`).Attr("value")
+		assert.Empty(t, repoID)
 		req := NewRequestWithValues(t, "POST", settingsURL, map[string]string{"action": "link", "repo_id": repoID})
 		session.MakeRequest(t, req, http.StatusSeeOther)
 		unittest.AssertExistsAndLoadBean(t, &packages_model.Package{ID: p.ID, RepoID: privateRepo.ID})

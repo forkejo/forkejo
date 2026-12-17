@@ -278,16 +278,11 @@ func ViewPackageVersion(ctx *context.Context) {
 
 	ctx.Data["CanWritePackages"] = ctx.Package.AccessMode >= perm.AccessModeWrite || ctx.IsUserSiteAdmin()
 
-	hasRepositoryAccess := false
-	if pd.Repository != nil {
-		permission, err := access_model.GetUserRepoPermission(ctx, pd.Repository, ctx.Doer)
-		if err != nil {
-			ctx.ServerError("GetUserRepoPermission", err)
-			return
-		}
-		hasRepositoryAccess = permission.HasAccess()
+	ctx.Data["HasRepositoryAccess"], err = hasLinkedRepositoryAccess(ctx, pd)
+	if err != nil {
+		ctx.ServerError("GetUserRepoPermission", err)
+		return
 	}
-	ctx.Data["HasRepositoryAccess"] = hasRepositoryAccess
 
 	err = shared_user.LoadHeaderCount(ctx)
 	if err != nil {
@@ -296,6 +291,17 @@ func ViewPackageVersion(ctx *context.Context) {
 	}
 
 	ctx.HTML(http.StatusOK, tplPackagesView)
+}
+
+func hasLinkedRepositoryAccess(ctx *context.Context, pd *packages_model.PackageDescriptor) (bool, error) {
+	if pd.Repository == nil {
+		return false, nil
+	}
+	permission, err := access_model.GetUserRepoPermission(ctx, pd.Repository, ctx.Doer)
+	if err != nil {
+		return false, err
+	}
+	return permission.HasAccess(), nil
 }
 
 // ListPackageVersions lists all versions of a package
@@ -424,6 +430,12 @@ func PackageSettings(ctx *context.Context) {
 	ctx.Data["Repos"] = repos
 	ctx.Data["CanWritePackages"] = ctx.Package.AccessMode >= perm.AccessModeWrite || ctx.IsUserSiteAdmin()
 
+	ctx.Data["HasRepositoryAccess"], err = hasLinkedRepositoryAccess(ctx, pd)
+	if err != nil {
+		ctx.ServerError("GetUserRepoPermission", err)
+		return
+	}
+
 	err = shared_user.LoadHeaderCount(ctx)
 	if err != nil {
 		ctx.ServerError("LoadHeaderCount", err)
@@ -440,6 +452,18 @@ func PackageSettingsPost(ctx *context.Context) {
 	form := web.GetForm(ctx).(*forms.PackageSettingForm)
 	switch form.Action {
 	case "link":
+		// keep the linked repository if the doer can't access it and didn't select another one
+		if ctx.FormString("repo_id") == "" && pd.Repository != nil {
+			hasAccess, err := hasLinkedRepositoryAccess(ctx, pd)
+			if err != nil {
+				ctx.ServerError("GetUserRepoPermission", err)
+				return
+			}
+			if !hasAccess {
+				form.RepoID = pd.Repository.ID
+			}
+		}
+
 		success := func() bool {
 			repoID := int64(0)
 			if form.RepoID != 0 {
