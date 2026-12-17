@@ -24,6 +24,7 @@ import (
 	container_module "forgejo.org/modules/packages/container"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/util"
+	"forgejo.org/services/authz"
 	notify_service "forgejo.org/services/notify"
 	packages_service "forgejo.org/services/packages"
 
@@ -646,7 +647,7 @@ func tryAutolinkByLabel(ctx context.Context, p *packages_model.Package, labels m
 		return false, nil
 	}
 
-	if err := packages_service.LinkToRepository(ctx, p, repository, doer); err != nil {
+	if err := packages_service.LinkToRepository(ctx, p, repository, doer, &authz.AllAccessAuthorizationReducer{}); err != nil {
 		if errors.Is(err, util.ErrPermissionDenied) {
 			return false, nil // we don't want an error case if the user does not have write access to the repo they have write access to
 		}
@@ -666,7 +667,7 @@ func tryAutolinkByImageName(ctx context.Context, p *packages_model.Package, imag
 		}
 		return false, nil
 	}
-	if err := packages_service.LinkToRepository(ctx, p, repository, doer); err != nil {
+	if err := packages_service.LinkToRepository(ctx, p, repository, doer, &authz.AllAccessAuthorizationReducer{}); err != nil {
 		if errors.Is(err, util.ErrPermissionDenied) {
 			return false, nil // we don't want an error case if the user does not have write access to the repo they have write access to
 		}

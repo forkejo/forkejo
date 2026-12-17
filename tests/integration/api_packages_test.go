@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -616,6 +617,104 @@ func TestPackageAccess(t *testing.T) {
 				MakeRequest(t, req, target.ExpectedStatus)
 			})
 		}
+	})
+}
+
+func TestPackageAPILinkRepositoryAccess(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+	publicRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1, OwnerID: user.ID, IsPrivate: false})
+	privateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 2, OwnerID: user.ID, IsPrivate: true})
+	org := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 23})
+	orgPrivateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 41, OwnerID: org.ID, IsPrivate: true})
+	orgMember := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5}) // has package write access but no access to the private repository
+
+	require.NoError(t, db.Insert(db.DefaultContext, &repo_model.RepoUnit{RepoID: privateRepo.ID, Type: unit_model.TypePackages}))
+
+	packageName := "link-package"
+
+	createPackage := func(t *testing.T, owner, doer *user_model.User) *packages_model.Package {
+		t.Helper()
+		req := NewRequestWithBody(t, "PUT", fmt.Sprintf("/api/packages/%s/generic/%s/1.0/file.bin", owner.Name, packageName), bytes.NewReader([]byte{})).
+			AddBasicAuth(doer.Name)
+		MakeRequest(t, req, http.StatusCreated)
+		p, err := packages_model.GetPackageByName(db.DefaultContext, owner.ID, packages_model.TypeGeneric, packageName)
+		require.NoError(t, err)
+		return p
+	}
+	userPackage := createPackage(t, user, user)
+	orgPackage := createPackage(t, org, orgMember)
+
+	link := func(t *testing.T, owner *user_model.User, token, repoName string, expectedStatus int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := NewRequest(t, "POST", fmt.Sprintf("/api/v1/packages/%s/generic/%s/-/link/%s", owner.Name, packageName, repoName)).
+			AddTokenAuth(token)
+		return MakeRequest(t, req, expectedStatus)
+	}
+
+	unlink := func(t *testing.T, owner *user_model.User, token string, expectedStatus int) {
+		t.Helper()
+		req := NewRequest(t, "POST", fmt.Sprintf("/api/v1/packages/%s/generic/%s/-/unlink", owner.Name, packageName)).
+			AddTokenAuth(token)
+		MakeRequest(t, req, expectedStatus)
+	}
+
+	assertRepoNotExist := func(t *testing.T, owner *user_model.User, token, repoName string) {
+		t.Helper()
+		var apiError api.APIError
+		DecodeJSON(t, link(t, owner, token, repoName, http.StatusNotFound), &apiError)
+		assert.Equal(t, repo_model.ErrRepoNotExist{UID: owner.ID, Name: repoName}.Error(), apiError.Message)
+	}
+
+	assertLinkedRepo := func(t *testing.T, p *packages_model.Package, repoID int64) {
+		t.Helper()
+		assert.Equal(t, repoID, unittest.AssertExistsAndLoadBean(t, &packages_model.Package{ID: p.ID}).RepoID)
+	}
+
+	t.Run("PublicOnlyToken", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		token := getUserToken(t, user.Name, auth_model.AccessTokenScopeWritePackage, auth_model.AccessTokenScopePublicOnly)
+
+		require.NoError(t, packages_model.SetRepositoryLink(db.DefaultContext, userPackage.ID, privateRepo.ID))
+		unlink(t, user, token, http.StatusForbidden)
+		assertLinkedRepo(t, userPackage, privateRepo.ID)
+		require.NoError(t, packages_model.UnlinkRepository(db.DefaultContext, userPackage.ID))
+
+		assertRepoNotExist(t, user, token, privateRepo.Name)
+		assertLinkedRepo(t, userPackage, 0)
+
+		link(t, user, token, publicRepo.Name, http.StatusCreated)
+		assertLinkedRepo(t, userPackage, publicRepo.ID)
+		unlink(t, user, token, http.StatusNoContent)
+		assertLinkedRepo(t, userPackage, 0)
+	})
+
+	t.Run("NoRepositoryAccess", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		token := getUserToken(t, orgMember.Name, auth_model.AccessTokenScopeWritePackage)
+
+		assertRepoNotExist(t, org, token, "does-not-exist")
+		assertRepoNotExist(t, org, token, orgPrivateRepo.Name)
+		assertLinkedRepo(t, orgPackage, 0)
+
+		require.NoError(t, packages_model.SetRepositoryLink(db.DefaultContext, orgPackage.ID, orgPrivateRepo.ID))
+		assertRepoNotExist(t, org, token, orgPrivateRepo.Name)
+		unlink(t, org, token, http.StatusForbidden)
+		assertLinkedRepo(t, orgPackage, orgPrivateRepo.ID)
+	})
+
+	t.Run("RepositoryAccess", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		token := getUserToken(t, user.Name, auth_model.AccessTokenScopeWritePackage)
+
+		link(t, user, token, privateRepo.Name, http.StatusCreated)
+		assertLinkedRepo(t, userPackage, privateRepo.ID)
+		unlink(t, user, token, http.StatusNoContent)
+		assertLinkedRepo(t, userPackage, 0)
 	})
 }
 

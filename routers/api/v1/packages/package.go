@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"forgejo.org/models/packages"
+	access_model "forgejo.org/models/perm/access"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/modules/optional"
 	api "forgejo.org/modules/structs"
@@ -269,7 +270,17 @@ func LinkPackage(ctx *context.APIContext) {
 		return
 	}
 
-	err = packages_service.LinkToRepository(ctx, pkg, repo, ctx.Doer())
+	permission, err := access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer(), ctx.Reducer())
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, "GetUserRepoPermissionWithReducer", err)
+		return
+	}
+	if !permission.HasAccess() {
+		ctx.Error(http.StatusNotFound, "GetRepositoryByName", repo_model.ErrRepoNotExist{UID: ctx.User().ID, Name: ctx.Params("repo_name")})
+		return
+	}
+
+	err = packages_service.LinkToRepository(ctx, pkg, repo, ctx.Doer(), ctx.Reducer())
 	if err != nil {
 		switch {
 		case errors.Is(err, util.ErrInvalidArgument):
@@ -321,7 +332,7 @@ func UnlinkPackage(ctx *context.APIContext) {
 		return
 	}
 
-	err = packages_service.UnlinkFromRepository(ctx, pkg, ctx.Doer())
+	err = packages_service.UnlinkFromRepository(ctx, pkg, ctx.Doer(), ctx.Reducer())
 	if err != nil {
 		switch {
 		case errors.Is(err, util.ErrPermissionDenied):

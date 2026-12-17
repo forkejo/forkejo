@@ -14,9 +14,10 @@ import (
 	"forgejo.org/models/unit"
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/util"
+	"forgejo.org/services/authz"
 )
 
-func LinkToRepository(ctx context.Context, pkg *packages_model.Package, repo *repo_model.Repository, doer *user_model.User) error {
+func LinkToRepository(ctx context.Context, pkg *packages_model.Package, repo *repo_model.Repository, doer *user_model.User, reducer authz.AuthorizationReducer) error {
 	if pkg.OwnerID != repo.OwnerID {
 		return util.ErrPermissionDenied
 	}
@@ -24,7 +25,7 @@ func LinkToRepository(ctx context.Context, pkg *packages_model.Package, repo *re
 		return util.ErrInvalidArgument
 	}
 
-	perms, err := access_model.GetUserRepoPermission(ctx, repo, doer)
+	perms, err := access_model.GetUserRepoPermissionWithReducer(ctx, repo, doer, reducer)
 	if err != nil {
 		return fmt.Errorf("error getting permissions for user %d on repository %d: %w", doer.ID, repo.ID, err)
 	}
@@ -38,7 +39,7 @@ func LinkToRepository(ctx context.Context, pkg *packages_model.Package, repo *re
 	return nil
 }
 
-func UnlinkFromRepository(ctx context.Context, pkg *packages_model.Package, doer *user_model.User) error {
+func UnlinkFromRepository(ctx context.Context, pkg *packages_model.Package, doer *user_model.User, reducer authz.AuthorizationReducer) error {
 	if pkg.RepoID == 0 {
 		return util.ErrInvalidArgument
 	}
@@ -48,7 +49,7 @@ func UnlinkFromRepository(ctx context.Context, pkg *packages_model.Package, doer
 		return fmt.Errorf("error getting repository %d: %w", pkg.RepoID, err)
 	}
 	if err == nil {
-		perms, err := access_model.GetUserRepoPermission(ctx, repo, doer)
+		perms, err := access_model.GetUserRepoPermissionWithReducer(ctx, repo, doer, reducer)
 		if err != nil {
 			return fmt.Errorf("error getting permissions for user %d on repository %d: %w", doer.ID, repo.ID, err)
 		}
