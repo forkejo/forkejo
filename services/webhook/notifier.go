@@ -20,6 +20,7 @@ import (
 	"forgejo.org/modules/setting"
 	api "forgejo.org/modules/structs"
 	webhook_module "forgejo.org/modules/webhook"
+	"forgejo.org/services/authz"
 	"forgejo.org/services/convert"
 	notify_service "forgejo.org/services/notify"
 )
@@ -1098,7 +1099,7 @@ func notifyPackage(ctx context.Context, sender *user_model.User, pd *packages_mo
 		Owner:      pd.Owner,
 	}
 
-	apiPackage, err := convert.ToPackage(ctx, pd, sender)
+	apiPackage, err := convert.ToPackage(ctx, pd, sender, &authz.AllAccessAuthorizationReducer{})
 	if err != nil {
 		log.Error("Error converting package: %v", err)
 		return
