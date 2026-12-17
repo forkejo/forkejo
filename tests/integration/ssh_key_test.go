@@ -15,6 +15,7 @@ import (
 	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
 	git_model "forgejo.org/models/git"
+	issues_model "forgejo.org/models/issues"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
@@ -146,6 +147,25 @@ func TestPushDeployKeyIsNotOwner(t *testing.T) {
 					t.Run("PushOptions", func(t *testing.T) {
 						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", "HEAD:refs/heads/push-options", "-o", "repo.private=false", "-o", "repo.template=true")
 						assert.Contains(t, stderr, "permission denied for changing repo settings")
+					})
+
+					t.Run("AGitCreate", func(t *testing.T) {
+						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", "HEAD:refs/for/"+repo.DefaultBranch+"/deploy-key")
+						assert.Contains(t, stderr, "User permission denied for creating pull-request.")
+						unittest.AssertNotExistsBean(t, &issues_model.PullRequest{BaseRepoID: repo.ID})
+					})
+
+					t.Run("AGitPush", func(t *testing.T) {
+						userURL := *u
+						userURL.Path = ctx.GitPath()
+						userURL.User = url.UserPassword(user.Name, userPassword)
+						doGitAddRemote(dstPath, "user", &userURL)(t)
+						doGitPushTestRepository(dstPath, "user", "HEAD:refs/for/"+repo.DefaultBranch+"/user")(t)
+						pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{BaseRepoID: repo.ID, HeadBranch: user.LowerName + "/user"})
+
+						doAddChangesToCheckout(dstPath, "AGIT.md")(t)
+						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", fmt.Sprintf("HEAD:refs/pull/%d/head", pr.Index))
+						assert.Contains(t, stderr, "Deploy keys are not allowed to push to pull requests.")
 					})
 				})
 

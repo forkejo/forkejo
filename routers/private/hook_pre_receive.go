@@ -112,6 +112,10 @@ func (ctx *preReceiveContext) assertCanWriteCode() bool {
 
 // CanCreatePullRequest returns true if pusher can create pull requests
 func (ctx *preReceiveContext) CanCreatePullRequest() bool {
+	if ctx.opts.DeployKeyID != 0 {
+		return false
+	}
+
 	if !ctx.loadPusherAndPermission() {
 		return false
 	}
@@ -586,6 +590,13 @@ func preReceiveFor(ctx *preReceiveContext, oldCommitID, newCommitID string, refF
 }
 
 func preReceivePull(ctx *preReceiveContext, oldCommitID, newCommitID string, refFullName git.RefName) { //nolint:unparam
+	if ctx.opts.DeployKeyID != 0 {
+		ctx.JSON(http.StatusForbidden, private.Response{
+			UserMsg: "Deploy keys are not allowed to push to pull requests.",
+		})
+		return
+	}
+
 	pullIndex, _ := strconv.ParseInt(refFullName.PullName(), 10, 64)
 	if pullIndex <= 0 {
 		ctx.JSON(http.StatusForbidden, private.Response{
