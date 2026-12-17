@@ -13,8 +13,15 @@ import (
 	"time"
 
 	auth_model "forgejo.org/models/auth"
+	"forgejo.org/models/db"
+	git_model "forgejo.org/models/git"
+	issues_model "forgejo.org/models/issues"
+	repo_model "forgejo.org/models/repo"
+	"forgejo.org/models/unittest"
+	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/git"
 	api "forgejo.org/modules/structs"
+	"forgejo.org/tests/forgery"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -84,6 +91,89 @@ func testPushDeployKeyOnEmptyRepo(t *testing.T, u *url.URL) {
 
 			t.Run("DeleteRepository", doAPIDeleteRepository(ctx))
 		})
+	})
+}
+
+func TestPushDeployKeyIsNotOwner(t *testing.T) {
+	onApplicationRun(t, func(t *testing.T, u *url.URL) {
+		user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+		org := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 3})
+
+		for _, owner := range []*user_model.User{user, org} {
+			t.Run(owner.Name, func(t *testing.T) {
+				repo := forgery.CreateRepository(t, owner, &forgery.CreateRepositoryOptions{Files: forgery.FilesInit{}, IsPrivate: true})
+				require.NoError(t, git_model.InsertProtectedTag(t.Context(), &git_model.ProtectedTag{
+					RepoID:           repo.ID,
+					NamePattern:      "v*",
+					AllowlistUserIDs: []int64{owner.ID},
+				}))
+				require.NoError(t, db.Insert(t.Context(), &git_model.ProtectedBranch{
+					RepoID:           repo.ID,
+					RuleName:         repo.DefaultBranch,
+					CanPush:          true,
+					EnableWhitelist:  true,
+					WhitelistUserIDs: []int64{owner.ID},
+				}))
+
+				ctx := NewAPITestContext(t, user.Name, repo.Name, auth_model.AccessTokenScopeWriteRepository)
+				ctx.Username = owner.Name
+
+				withKeyFile(t, "deploy-key", func(keyFile string) {
+					doAPICreateDeployKey(ctx, "deploy-key", keyFile, false)(t)
+
+					dstPath := t.TempDir()
+					doGitClone(dstPath, createSSHUrl(ctx.GitPath(), u))(t)
+					doAddChangesToCheckout(dstPath, "CHANGES.md")(t)
+
+					t.Run("ProtectedBranch", func(t *testing.T) {
+						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", repo.DefaultBranch)
+						assert.Contains(t, stderr, "Not allowed to push to protected branch "+repo.DefaultBranch)
+
+						doGitPushTestRepository(dstPath, "origin", "HEAD:refs/heads/unprotected")(t)
+					})
+
+					t.Run("ProtectedTag", func(t *testing.T) {
+						for _, tag := range []string{"v1.0", "unprotected"} {
+							_, _, err := git.NewCommand(t.Context(), "tag").AddDynamicArguments(tag).RunStdString(&git.RunOpts{Dir: dstPath})
+							require.NoError(t, err)
+						}
+
+						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", "v1.0")
+						assert.Contains(t, stderr, "Tag v1.0 is protected")
+
+						doGitPushTestRepository(dstPath, "origin", "unprotected")(t)
+					})
+
+					t.Run("PushOptions", func(t *testing.T) {
+						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", "HEAD:refs/heads/push-options", "-o", "repo.private=false", "-o", "repo.template=true")
+						assert.Contains(t, stderr, "permission denied for changing repo settings")
+					})
+
+					t.Run("AGitCreate", func(t *testing.T) {
+						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", "HEAD:refs/for/"+repo.DefaultBranch+"/deploy-key")
+						assert.Contains(t, stderr, "User permission denied for creating pull-request.")
+						unittest.AssertNotExistsBean(t, &issues_model.PullRequest{BaseRepoID: repo.ID})
+					})
+
+					t.Run("AGitPush", func(t *testing.T) {
+						userURL := *u
+						userURL.Path = ctx.GitPath()
+						userURL.User = url.UserPassword(user.Name, userPassword)
+						doGitAddRemote(dstPath, "user", &userURL)(t)
+						doGitPushTestRepository(dstPath, "user", "HEAD:refs/for/"+repo.DefaultBranch+"/user")(t)
+						pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{BaseRepoID: repo.ID, HeadBranch: user.LowerName + "/user"})
+
+						doAddChangesToCheckout(dstPath, "AGIT.md")(t)
+						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", fmt.Sprintf("HEAD:refs/pull/%d/head", pr.Index))
+						assert.Contains(t, stderr, "Deploy keys are not allowed to push to pull requests.")
+					})
+				})
+
+				repo = unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: repo.ID})
+				assert.True(t, repo.IsPrivate)
+				assert.False(t, repo.IsTemplate)
+			})
+		}
 	})
 }
 
