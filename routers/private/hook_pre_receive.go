@@ -135,6 +135,10 @@ func (ctx *preReceiveContext) AssertCreatePullRequest() bool {
 var errPermissionDenied = errors.New("permission denied for changing repo settings")
 
 func (ctx *preReceiveContext) canChangeSettings() error {
+	if ctx.opts.DeployKeyID != 0 {
+		return errPermissionDenied
+	}
+
 	if !ctx.loadPusherAndPermission() {
 		return errPermissionDenied
 	}
@@ -511,7 +515,12 @@ func preReceiveTag(ctx *preReceiveContext, oldCommitID, newCommitID string, refF
 		ctx.gotProtectedTags = true
 	}
 
-	isAllowed, err := git_model.IsUserAllowedToControlTag(ctx, ctx.protectedTags, tagName, ctx.opts.UserID)
+	userID := ctx.opts.UserID
+	if ctx.opts.DeployKeyID != 0 {
+		userID = 0
+	}
+
+	isAllowed, err := git_model.IsUserAllowedToControlTag(ctx, ctx.protectedTags, tagName, userID)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, private.Response{
 			Err: err.Error(),
