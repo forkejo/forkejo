@@ -112,6 +112,10 @@ func (ctx *preReceiveContext) assertCanWriteCode() bool {
 
 // CanCreatePullRequest returns true if pusher can create pull requests
 func (ctx *preReceiveContext) CanCreatePullRequest() bool {
+	if ctx.opts.DeployKeyID != 0 {
+		return false
+	}
+
 	if !ctx.loadPusherAndPermission() {
 		return false
 	}
@@ -135,6 +139,10 @@ func (ctx *preReceiveContext) AssertCreatePullRequest() bool {
 var errPermissionDenied = errors.New("permission denied for changing repo settings")
 
 func (ctx *preReceiveContext) canChangeSettings() error {
+	if ctx.opts.DeployKeyID != 0 {
+		return errPermissionDenied
+	}
+
 	if !ctx.loadPusherAndPermission() {
 		return errPermissionDenied
 	}
@@ -511,7 +519,12 @@ func preReceiveTag(ctx *preReceiveContext, oldCommitID, newCommitID string, refF
 		ctx.gotProtectedTags = true
 	}
 
-	isAllowed, err := git_model.IsUserAllowedToControlTag(ctx, ctx.protectedTags, tagName, ctx.opts.UserID)
+	userID := ctx.opts.UserID
+	if ctx.opts.DeployKeyID != 0 {
+		userID = 0
+	}
+
+	isAllowed, err := git_model.IsUserAllowedToControlTag(ctx, ctx.protectedTags, tagName, userID)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, private.Response{
 			Err: err.Error(),
@@ -577,6 +590,13 @@ func preReceiveFor(ctx *preReceiveContext, oldCommitID, newCommitID string, refF
 }
 
 func preReceivePull(ctx *preReceiveContext, oldCommitID, newCommitID string, refFullName git.RefName) { //nolint:unparam
+	if ctx.opts.DeployKeyID != 0 {
+		ctx.JSON(http.StatusForbidden, private.Response{
+			UserMsg: "Deploy keys are not allowed to push to pull requests.",
+		})
+		return
+	}
+
 	pullIndex, _ := strconv.ParseInt(refFullName.PullName(), 10, 64)
 	if pullIndex <= 0 {
 		ctx.JSON(http.StatusForbidden, private.Response{
