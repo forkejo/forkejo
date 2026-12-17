@@ -18,14 +18,20 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 
 ### Fixed in the next release
 
-| Issue                                                                                                                  | Forgejo                                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [#15637](https://codeberg.org/forgejo/forgejo/issues/15637) Package settings show names of private repositories        | Proposed 2026-12-10, not landed                                                                   |
-| [#15638](https://codeberg.org/forgejo/forgejo/issues/15638) Package settings link repositories without checking access | Reported 2026-12-12, not landed                                                                   |
-| [#15594](https://codeberg.org/forgejo/forgejo/pulls/15594) Failed package uploads leave temporary files                | Proposed 2026-12-10, not landed                                                                   |
-| [#15596](https://codeberg.org/forgejo/forgejo/pulls/15596) Settings of deleted organizations stay in the database      | Proposed 2026-12-10, not landed                                                                   |
-| [#15600](https://codeberg.org/forgejo/forgejo/pulls/15600) Incoming email blocks shutdown                              | Proposed 2026-12-10, [partly landed](https://codeberg.org/forgejo/forgejo/pulls/15622) 2026-12-12 |
-| [#12159](https://codeberg.org/forgejo/forgejo/issues/12159) Release form loses uploaded files after an error           | Reported 2026-04-17, proposed 2026-12-12, not landed                                              |
+| Issue                                                                                                                  | Forgejo                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [#15637](https://codeberg.org/forgejo/forgejo/issues/15637) Package settings show names of private repositories        | Proposed 2026-12-10, not landed                                                                                         |
+| [#15638](https://codeberg.org/forgejo/forgejo/issues/15638) Package settings link repositories without checking access | Reported 2026-12-12, not landed                                                                                         |
+| [#15594](https://codeberg.org/forgejo/forgejo/pulls/15594) Failed package uploads leave temporary files                | Proposed 2026-12-10, not landed                                                                                         |
+| [#15596](https://codeberg.org/forgejo/forgejo/pulls/15596) Settings of deleted organizations stay in the database      | Proposed 2026-12-10, not landed                                                                                         |
+| [#15600](https://codeberg.org/forgejo/forgejo/pulls/15600) Incoming email blocks shutdown                              | Proposed 2026-12-10, [partly landed](https://codeberg.org/forgejo/forgejo/pulls/15622) 2026-12-12                       |
+| [#12159](https://codeberg.org/forgejo/forgejo/issues/12159) Release form loses uploaded files after an error           | Reported 2026-04-17, proposed 2026-12-12, not landed                                                                    |
+| [#1](https://forkejo.org/forkejo/forkejo/issues/1) Package link API ignores public-only tokens                         | Not reported                                                                                                            |
+| [#2](https://forkejo.org/forkejo/forkejo/issues/2) Package settings show IDs of private repositories                   | Not reported                                                                                                            |
+| [#3](https://forkejo.org/forkejo/forkejo/issues/3) npm uploads reveal whether a private repository exists              | Not reported                                                                                                            |
+| [#4](https://forkejo.org/forkejo/forkejo/issues/4) Activity feeds show permissions beyond the token                    | Not reported                                                                                                            |
+| [#5](https://forkejo.org/forkejo/forkejo/issues/5) Package API shows linked private repositories to public-only tokens | Not reported                                                                                                            |
+| [#6](https://forkejo.org/forkejo/forkejo/issues/6) Deploy keys act as the repository owner                             | Not reported, same as Gitea [CVE-2026-79960](https://github.com/go-gitea/gitea/security/advisories/GHSA-7769-9pr9-m24h) |
 
 ### Planned fixes
 
@@ -37,7 +43,7 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 | Stricter checks of email addresses                                                                                                     | Not reported                      |
 | **Three more security vulnerabilities have been discovered and privately disclosed**                                                   | Waiting for Forgejo security team |
 
-The Forgejo column was last checked on 2026-12-15. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
+The Forgejo column was last checked on 2026-12-17. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
 
 **Three more security vulnerabilities have been discovered and are waiting for triage by Forgejo's security team.**
 
