@@ -10,13 +10,14 @@ import (
 	access_model "forgejo.org/models/perm/access"
 	user_model "forgejo.org/models/user"
 	api "forgejo.org/modules/structs"
+	"forgejo.org/services/authz"
 )
 
 // ToPackage convert a packages.PackageDescriptor to api.Package
-func ToPackage(ctx context.Context, pd *packages.PackageDescriptor, doer *user_model.User) (*api.Package, error) {
+func ToPackage(ctx context.Context, pd *packages.PackageDescriptor, doer *user_model.User, reducer authz.AuthorizationReducer) (*api.Package, error) {
 	var repo *api.Repository
 	if pd.Repository != nil {
-		permission, err := access_model.GetUserRepoPermission(ctx, pd.Repository, doer)
+		permission, err := access_model.GetUserRepoPermissionWithReducer(ctx, pd.Repository, doer, reducer)
 		if err != nil {
 			return nil, err
 		}

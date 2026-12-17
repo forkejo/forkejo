@@ -79,7 +79,7 @@ func ListPackages(ctx *context.APIContext) {
 
 	apiPackages := make([]*api.Package, 0, len(pds))
 	for _, pd := range pds {
-		apiPackage, err := convert.ToPackage(ctx, pd, ctx.Doer())
+		apiPackage, err := convert.ToPackage(ctx, pd, ctx.Doer(), ctx.Reducer())
 		if err != nil {
 			ctx.Error(http.StatusInternalServerError, "Error converting package for api", err)
 			return
@@ -126,7 +126,7 @@ func GetPackage(ctx *context.APIContext) {
 	//   "404":
 	//     "$ref": "#/responses/notFound"
 
-	apiPackage, err := convert.ToPackage(ctx, ctx.Package().Descriptor, ctx.Doer())
+	apiPackage, err := convert.ToPackage(ctx, ctx.Package().Descriptor, ctx.Doer(), ctx.Reducer())
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, "Error converting package for api", err)
 		return
