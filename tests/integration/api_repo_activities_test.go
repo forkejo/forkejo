@@ -9,12 +9,16 @@ import (
 	"testing"
 
 	auth_model "forgejo.org/models/auth"
+	repo_model "forgejo.org/models/repo"
+	"forgejo.org/models/unittest"
+	user_model "forgejo.org/models/user"
 	api "forgejo.org/modules/structs"
 	notify_service "forgejo.org/services/notify"
 	"forgejo.org/tests"
 	"forgejo.org/tests/forgery"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAPIRepoActivityFeeds(t *testing.T) {
@@ -85,4 +89,66 @@ func TestAPIRepoActivityFeeds(t *testing.T) {
 		createIssue(t)
 		assertAndReturnActivities(t, 3)
 	})
+}
+
+func TestAPIRepoActivityFeedsRepositoryPermission(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	owner := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+	publicRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1, OwnerID: owner.ID})
+	privateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 2, OwnerID: owner.ID})
+	require.False(t, publicRepo.IsPrivate)
+	require.True(t, privateRepo.IsPrivate)
+
+	testCases := []struct {
+		name       string
+		token      string
+		permission api.Permission
+	}{
+		{
+			name:       "Anonymous",
+			permission: api.Permission{Pull: true},
+		},
+		{
+			name:       "Owner",
+			token:      getUserToken(t, owner.Name, auth_model.AccessTokenScopeReadRepository),
+			permission: api.Permission{Admin: true, Push: true, Pull: true},
+		},
+		{
+			name:       "OwnerPublicOnlyAccessToken",
+			token:      getUserToken(t, owner.Name, auth_model.AccessTokenScopeReadRepository, auth_model.AccessTokenScopePublicOnly),
+			permission: api.Permission{Admin: true, Push: true, Pull: true},
+		},
+		{
+			name:       "OwnerSpecificRepositoryAccessToken",
+			token:      createFineGrainedRepoAccessToken(t, owner.Name, []auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadRepository}, []int64{publicRepo.ID}),
+			permission: api.Permission{Admin: true, Push: true, Pull: true},
+		},
+		{
+			name:       "OwnerOtherRepositoryAccessToken",
+			token:      createFineGrainedRepoAccessToken(t, owner.Name, []auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadRepository}, []int64{privateRepo.ID}),
+			permission: api.Permission{Pull: true},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			defer tests.PrintCurrentTest(t)()
+
+			req := NewRequest(t, "GET", fmt.Sprintf("/api/v1/repos/%s/activities/feeds", publicRepo.FullName()))
+			if testCase.token != "" {
+				req.AddTokenAuth(testCase.token)
+			}
+			resp := MakeRequest(t, req, http.StatusOK)
+
+			var activities []*api.Activity
+			DecodeJSON(t, resp, &activities)
+			require.NotEmpty(t, activities)
+			for _, activity := range activities {
+				if assert.NotNil(t, activity.Repo) {
+					assert.Equal(t, testCase.permission, *activity.Repo.Permissions)
+				}
+			}
+		})
+	}
 }
