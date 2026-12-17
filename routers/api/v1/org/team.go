@@ -870,5 +870,5 @@ func ListTeamActivityFeeds(ctx *context.APIContext) {
 	}
 	ctx.SetTotalCountHeader(count)
 
-	ctx.JSON(http.StatusOK, convert.ToActivities(ctx, feeds, ctx.Doer()))
+	ctx.JSON(http.StatusOK, convert.ToActivities(ctx, feeds, ctx.Doer(), ctx.Reducer()))
 }

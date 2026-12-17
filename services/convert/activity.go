@@ -12,12 +12,13 @@ import (
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/log"
 	api "forgejo.org/modules/structs"
+	"forgejo.org/services/authz"
 )
 
-func ToActivity(ctx context.Context, ac *activities_model.Action, doer *user_model.User) *api.Activity {
-	p, err := access_model.GetUserRepoPermission(ctx, ac.Repo, doer)
+func ToActivity(ctx context.Context, ac *activities_model.Action, doer *user_model.User, reducer authz.AuthorizationReducer) *api.Activity {
+	p, err := access_model.GetUserRepoPermissionWithReducer(ctx, ac.Repo, doer, reducer)
 	if err != nil {
-		log.Error("GetUserRepoPermission[%d]: %v", ac.RepoID, err)
+		log.Error("GetUserRepoPermissionWithReducer[%d]: %v", ac.RepoID, err)
 		p.AccessMode = perm_model.AccessModeNone
 	}
 
@@ -43,10 +44,10 @@ func ToActivity(ctx context.Context, ac *activities_model.Action, doer *user_mod
 	return result
 }
 
-func ToActivities(ctx context.Context, al activities_model.ActionList, doer *user_model.User) []*api.Activity {
+func ToActivities(ctx context.Context, al activities_model.ActionList, doer *user_model.User, reducer authz.AuthorizationReducer) []*api.Activity {
 	result := make([]*api.Activity, 0, len(al))
 	for _, ac := range al {
-		result = append(result, ToActivity(ctx, ac, doer))
+		result = append(result, ToActivity(ctx, ac, doer, reducer))
 	}
 	return result
 }
