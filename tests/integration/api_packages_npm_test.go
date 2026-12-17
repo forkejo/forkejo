@@ -15,6 +15,8 @@ import (
 	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
 	"forgejo.org/models/packages"
+	"forgejo.org/models/perm"
+	repo_model "forgejo.org/models/repo"
 	unit_model "forgejo.org/models/unit"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
@@ -356,4 +358,127 @@ func TestPackageNpm(t *testing.T) {
 			assert.Empty(t, pvs)
 		})
 	})
+}
+
+func TestPackageNpmRepositoryLink(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	owner := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+	collaborator := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 4})
+	unrelatedUser := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5})
+	publicRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1, OwnerID: owner.ID, IsPrivate: false})
+	privateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 2, OwnerID: owner.ID, IsPrivate: true})
+
+	ownerContext := NewAPITestContext(t, owner.Name, privateRepo.Name, auth_model.AccessTokenScopeWriteRepository)
+	doAPIAddCollaborator(ownerContext, collaborator.Name, perm.AccessModeRead)(t)
+
+	ownerToken := getUserToken(t, owner.Name, auth_model.AccessTokenScopeWritePackage)
+	ownerPublicOnlyToken := getUserToken(t, owner.Name, auth_model.AccessTokenScopeWritePackage, auth_model.AccessTokenScopePublicOnly)
+	ownerPublicOnlyOAuth2Token := createOAuth2Token(t, loginUser(t, owner.Name), []auth_model.AccessTokenScope{
+		auth_model.AccessTokenScopeWritePackage,
+		auth_model.AccessTokenScopePublicOnly,
+	})
+	collaboratorToken := getUserToken(t, collaborator.Name, auth_model.AccessTokenScopeWritePackage)
+	unrelatedUserToken := getUserToken(t, unrelatedUser.Name, auth_model.AccessTokenScopeWritePackage)
+
+	data := "H4sIAAAAAAAA/ytITM5OTE/VL4DQelnF+XkMVAYGBgZmJiYK2MRBwNDcSIHB2NTMwNDQzMwAqA7IMDUxA9LUdgg2UFpcklgEdAql5kD8ogCnhwio5lJQUMpLzE1VslJQcihOzi9I1S9JLS7RhSYIJR2QgrLUouLM/DyQGkM9Az1D3YIiqExKanFyUWZBCVQ2BKhVwQVJDKwosbQkI78IJO/tZ+LsbRykxFXLNdA+HwWjYBSMgpENACgAbtAACAAA"
+	integrity := "sha512-yA4FJsVhetynGfOC1jFf79BuS+jrHbm0fhh+aHzCQkOaOBXKf9oBnC4a6DnLLnEsHQDRLYd00cwj8sCXpC+wIg=="
+
+	testCases := []struct {
+		name           string
+		uploader       *user_model.User
+		token          string
+		repository     string
+		expectedStatus int
+		expectedRepoID int64
+	}{
+		{
+			name:           "UnrelatedUser/NotExisting",
+			uploader:       unrelatedUser,
+			token:          unrelatedUserToken,
+			repository:     owner.Name + "/does-not-exist",
+			expectedStatus: http.StatusCreated,
+		},
+		{
+			name:           "UnrelatedUser/Private",
+			uploader:       unrelatedUser,
+			token:          unrelatedUserToken,
+			repository:     privateRepo.FullName(),
+			expectedStatus: http.StatusCreated,
+		},
+		{
+			name:           "UnrelatedUser/Public",
+			uploader:       unrelatedUser,
+			token:          unrelatedUserToken,
+			repository:     publicRepo.FullName(),
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			name:           "Collaborator/Private",
+			uploader:       collaborator,
+			token:          collaboratorToken,
+			repository:     privateRepo.FullName(),
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			name:           "Owner/Private",
+			uploader:       owner,
+			token:          ownerToken,
+			repository:     privateRepo.FullName(),
+			expectedStatus: http.StatusCreated,
+			expectedRepoID: privateRepo.ID,
+		},
+		{
+			name:           "OwnerPublicOnlyAccessToken/Public",
+			uploader:       owner,
+			token:          ownerPublicOnlyToken,
+			repository:     publicRepo.FullName(),
+			expectedStatus: http.StatusCreated,
+			expectedRepoID: publicRepo.ID,
+		},
+		{
+			name:           "OwnerPublicOnlyAccessToken/Private",
+			uploader:       owner,
+			token:          ownerPublicOnlyToken,
+			repository:     privateRepo.FullName(),
+			expectedStatus: http.StatusCreated,
+		},
+		{
+			name:           "OwnerPublicOnlyOAuth2Token/Private",
+			uploader:       owner,
+			token:          ownerPublicOnlyOAuth2Token,
+			repository:     privateRepo.FullName(),
+			expectedStatus: http.StatusCreated,
+		},
+	}
+
+	for i, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			defer tests.PrintCurrentTest(t)()
+
+			packageName := fmt.Sprintf("link-package-%d", i)
+			repoURL := setting.AppURL + testCase.repository + ".git"
+
+			body := fmt.Sprintf(`{
+				"name": %q,
+				"versions": {"1.0.0": {
+					"name": %q,
+					"version": "1.0.0",
+					"dist": {"integrity": %q},
+					"repository": {"type": "git", "url": %q}
+				}},
+				"_attachments": {"%s-1.0.0.tgz": {"data": %q}}
+			}`, packageName, packageName, integrity, repoURL, packageName, data)
+
+			req := NewRequestWithBody(t, "PUT", fmt.Sprintf("/api/packages/%s/npm/%s", testCase.uploader.Name, packageName), strings.NewReader(body)).
+				AddTokenAuth(testCase.token)
+			MakeRequest(t, req, testCase.expectedStatus)
+
+			if testCase.expectedStatus == http.StatusCreated {
+				p, err := packages.GetPackageByName(db.DefaultContext, testCase.uploader.ID, packages.TypeNpm, packageName)
+				require.NoError(t, err)
+				assert.Equal(t, testCase.expectedRepoID, p.RepoID)
+			}
+		})
+	}
 }
