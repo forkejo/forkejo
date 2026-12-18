@@ -12,6 +12,7 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 
 | Issue                                                                                                                                  | Forkejo               | Forgejo                                                                                                              |
 | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Next release          | Not fixed                                                                                                            |
 | [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Next release          | Not fixed                                                                                                            |
 | [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Next release          | Not fixed                                                                                                            |
 | [#8](https://forkejo.org/forkejo/forkejo/issues/8) Users can take the no-reply address of another user                                 | Next release          | Not fixed                                                                                                            |
@@ -34,13 +35,12 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 
 ### Planned fixes
 
-| Issue                                                                                                             | Forkejo                    | Forgejo   |
-| ----------------------------------------------------------------------------------------------------------------- | -------------------------- | --------- |
-| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error | Not fixed                  | Not fixed |
-| **Medium severity security vulnerability privately disclosed 2026-12-15**                                         | Embargoed until 2026-12-20 | Not fixed |
-| **Medium severity security vulnerability privately disclosed 2026-12-15**                                         | Embargoed until 2026-12-20 | Not fixed |
-| **Low severity security vulnerability privately disclosed 2026-12-15**                                            | Embargoed until 2026-12-20 | Not fixed |
-| **Medium to high severity security vulnerability privately disclosed 2026-12-18**                                 | Embargoed until 2026-12-25 | Not fixed |
+| Issue                                                                             | Forkejo                    | Forgejo   |
+| --------------------------------------------------------------------------------- | -------------------------- | --------- |
+| **Medium severity security vulnerability privately disclosed 2026-12-15**         | Embargoed until 2026-12-20 | Not fixed |
+| **Medium severity security vulnerability privately disclosed 2026-12-15**         | Embargoed until 2026-12-20 | Not fixed |
+| **Low severity security vulnerability privately disclosed 2026-12-15**            | Embargoed until 2026-12-20 | Not fixed |
+| **Medium to high severity security vulnerability privately disclosed 2026-12-18** | Embargoed until 2026-12-25 | Not fixed |
 
 The Forgejo columns were last checked on 2026-12-18. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
 
