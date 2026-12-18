@@ -16,7 +16,7 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 | [Keep the build host out of `licenses.txt`](https://forkejo.org/forkejo/forkejo/commit/ec1bfdce5a) | Not proposed |
 | [Run `go generate` for the build platform](https://forkejo.org/forkejo/forkejo/commit/9415336abe)  | Not proposed |
 
-### Fixed in the next release
+### Fixed in v17.0.4-1
 
 | Issue                                                                                                                  | Forgejo                                                                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
