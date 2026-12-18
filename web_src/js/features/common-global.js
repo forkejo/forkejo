@@ -300,7 +300,7 @@ export async function initDropzone(dropzoneEl, zone = undefined) {
         document.querySelector(`input[name="files_fullpath[${file.uuid}]"]`)?.remove();
         dropzoneEl.dispatchEvent(new Event(EVENT_CHECKFORM, {bubbles: true})); // re-check form inputs (is it still "dirty"? have we removed all file previews?)
         if (disableRemovedfileEvent) return;
-        if (dropzoneEl.getAttribute('data-remove-url') && !fileUuidDict[file.uuid].submitted) {
+        if (dropzoneEl.getAttribute('data-remove-url') && fileUuidDict[file.uuid]?.submitted === false) {
           try {
             await POST(dropzoneEl.getAttribute('data-remove-url'), {data: new URLSearchParams({file: file.uuid})});
           } catch (error) {
@@ -309,9 +309,10 @@ export async function initDropzone(dropzoneEl, zone = undefined) {
         }
         updateDropzoneState();
       });
-      this.on('error', function (file, message) {
+      this.on('error', function (file, message, xhr) {
         showErrorToast(message);
-        this.removeFile(file);
+        // only files rejected before uploading have no xhr, keep failed uploads so that it's visible which one failed
+        if (!xhr) this.removeFile(file);
       });
       this.on('reload', async () => {
         if (!zone || !dz.removeAllFiles) return;
