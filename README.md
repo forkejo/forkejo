@@ -12,6 +12,7 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 
 | Issue                                                                                                                  | Forkejo               | Forgejo                                                                                                              |
 | ---------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [#8](https://forkejo.org/forkejo/forkejo/issues/8) Users can take the no-reply address of another user                 | Next release          | Not fixed                                                                                                            |
 | [#7](https://forkejo.org/forkejo/forkejo/issues/7) Migrated releases show hidden source code archives                  | Next release          | Not fixed                                                                                                            |
 | [#15637](https://codeberg.org/forgejo/forgejo/issues/15637) Package settings show names of private repositories        | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
 | [#15638](https://codeberg.org/forgejo/forgejo/issues/15638) Package settings link repositories without checking access | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
@@ -36,7 +37,6 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 | [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Not fixed                  | Not fixed |
 | [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Not fixed                  | Not fixed |
 | [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Not fixed                  | Not fixed |
-| Stricter checks of email addresses                                                                                                     | Not fixed                  | Not fixed |
 | **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
 | **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
 | **Low severity security vulnerability privately disclosed 2026-12-15**                                                                 | Embargoed until 2026-12-20 | Not fixed |
