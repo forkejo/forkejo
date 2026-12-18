@@ -8,30 +8,25 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 
 ## Forkejo vs Forgejo
 
-### Fixed in v17.0.3-1
+### Fixes
 
-| Change                                                                                             | Forgejo      |
-| -------------------------------------------------------------------------------------------------- | ------------ |
-| [Fortify cross-compiled binaries](https://forkejo.org/forkejo/forkejo/commit/2df1a549d0)           | Not proposed |
-| [Keep the build host out of `licenses.txt`](https://forkejo.org/forkejo/forkejo/commit/ec1bfdce5a) | Not proposed |
-| [Run `go generate` for the build platform](https://forkejo.org/forkejo/forkejo/commit/9415336abe)  | Not proposed |
-
-### Fixed in v17.0.4-1
-
-| Issue                                                                                                                  | Forgejo                                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [#15637](https://codeberg.org/forgejo/forgejo/issues/15637) Package settings show names of private repositories        | Proposed 2026-12-10, not landed                                                                                         |
-| [#15638](https://codeberg.org/forgejo/forgejo/issues/15638) Package settings link repositories without checking access | Reported 2026-12-12, not landed                                                                                         |
-| [#15594](https://codeberg.org/forgejo/forgejo/pulls/15594) Failed package uploads leave temporary files                | Proposed 2026-12-10, not landed                                                                                         |
-| [#15596](https://codeberg.org/forgejo/forgejo/pulls/15596) Settings of deleted organizations stay in the database      | Proposed 2026-12-10, not landed                                                                                         |
-| [#15600](https://codeberg.org/forgejo/forgejo/pulls/15600) Incoming email blocks shutdown                              | Proposed 2026-12-10, [partly landed](https://codeberg.org/forgejo/forgejo/pulls/15622) 2026-12-12                       |
-| [#12159](https://codeberg.org/forgejo/forgejo/issues/12159) Release form loses uploaded files after an error           | Reported 2026-04-17, proposed 2026-12-12, not landed                                                                    |
-| [#1](https://forkejo.org/forkejo/forkejo/issues/1) Package link API ignores public-only tokens                         | Not reported                                                                                                            |
-| [#2](https://forkejo.org/forkejo/forkejo/issues/2) Package settings show IDs of private repositories                   | Not reported                                                                                                            |
-| [#3](https://forkejo.org/forkejo/forkejo/issues/3) npm uploads reveal whether a private repository exists              | Not reported                                                                                                            |
-| [#4](https://forkejo.org/forkejo/forkejo/issues/4) Activity feeds show permissions beyond the token                    | Not reported                                                                                                            |
-| [#5](https://forkejo.org/forkejo/forkejo/issues/5) Package API shows linked private repositories to public-only tokens | Not reported                                                                                                            |
-| [#6](https://forkejo.org/forkejo/forkejo/issues/6) Deploy keys act as the repository owner                             | Not reported, same as Gitea [CVE-2026-79960](https://github.com/go-gitea/gitea/security/advisories/GHSA-7769-9pr9-m24h) |
+| Issue                                                                                                                  | Forkejo               | Forgejo                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [#15637](https://codeberg.org/forgejo/forgejo/issues/15637) Package settings show names of private repositories        | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#15638](https://codeberg.org/forgejo/forgejo/issues/15638) Package settings link repositories without checking access | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#15594](https://codeberg.org/forgejo/forgejo/pulls/15594) Failed package uploads leave temporary files                | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#15596](https://codeberg.org/forgejo/forgejo/pulls/15596) Settings of deleted organizations stay in the database      | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#15600](https://codeberg.org/forgejo/forgejo/pulls/15600) Incoming email blocks shutdown                              | v17.0.4-1, 2026-12-18 | Partly fixed in v17.0.4, 2026-12-17                                                                                  |
+| [#12159](https://codeberg.org/forgejo/forgejo/issues/12159) Release form loses uploaded files after an error           | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#1](https://forkejo.org/forkejo/forkejo/issues/1) Package link API ignores public-only tokens                         | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#2](https://forkejo.org/forkejo/forkejo/issues/2) Package settings show IDs of private repositories                   | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#3](https://forkejo.org/forkejo/forkejo/issues/3) npm uploads reveal whether a private repository exists              | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#4](https://forkejo.org/forkejo/forkejo/issues/4) Activity feeds show permissions beyond the token                    | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#5](https://forkejo.org/forkejo/forkejo/issues/5) Package API shows linked private repositories to public-only tokens | v17.0.4-1, 2026-12-18 | Not fixed                                                                                                            |
+| [#6](https://forkejo.org/forkejo/forkejo/issues/6) Deploy keys act as the repository owner                             | v17.0.4-1, 2026-12-18 | Not fixed, same as Gitea [CVE-2026-79960](https://github.com/go-gitea/gitea/security/advisories/GHSA-7769-9pr9-m24h) |
+| [Fortify cross-compiled binaries](https://forkejo.org/forkejo/forkejo/commit/2df1a549d0)                               | v17.0.3-1, 2026-12-15 | Not fixed                                                                                                            |
+| [Keep the build host out of `licenses.txt`](https://forkejo.org/forkejo/forkejo/commit/ec1bfdce5a)                     | v17.0.3-1, 2026-12-15 | Not fixed                                                                                                            |
+| [Run `go generate` for the build platform](https://forkejo.org/forkejo/forkejo/commit/9415336abe)                      | v17.0.3-1, 2026-12-15 | Not fixed                                                                                                            |
 
 ### Planned fixes
 
@@ -43,7 +38,7 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 | Stricter checks of email addresses                                                                                                     | Not reported                      |
 | **Three more security vulnerabilities have been discovered and privately disclosed**                                                   | Waiting for Forgejo security team |
 
-The Forgejo column was last checked on 2026-12-17. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
+The Forgejo columns were last checked on 2026-12-18. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
 
 **Three more security vulnerabilities have been discovered and are waiting for triage by Forgejo's security team.**
 
