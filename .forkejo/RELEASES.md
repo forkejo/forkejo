@@ -51,6 +51,8 @@ gh attestation verify forgejo-17.0.3-1-linux-amd64.xz --repo forkejo/forkejo
 
 v17.0.3-1 was published after the local build only. GitHub Actions rebuilt it on 2026-12-15, and Hetzner and Vultr (Debian 12, Podman 4.3) on 2026-12-16, and all matched its signed `SHA256SUMS`.
 
+v17.0.4-1 was published on 2026-12-18 after all builds matched: the local build on an arm64 Mac, Hetzner, Vultr, and GitHub Actions on amd64 and arm64 runners.
+
 Once the toolchain is archived, the GitHub mirror also rebuilds published releases on a schedule and reports any difference.
 
 ## Signing
