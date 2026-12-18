@@ -33,6 +33,8 @@ export async function initRepoTopicBar() {
         persist: false,
         createOnBlur: true,
         loadThrottle: 500,
+        // topics are ASCII only, and matching diacritics first maps all of Unicode, which takes seconds without JIT
+        diacritics: false,
         valueField: 'topic_name',
         labelField: 'topic_name',
         searchField: 'topic_name',
