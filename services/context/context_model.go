@@ -7,11 +7,27 @@ import (
 	"slices"
 
 	"forgejo.org/models/unit"
+	"forgejo.org/services/auth"
 )
 
 // IsUserSiteAdmin returns true if current user is a site admin
 func (ctx *Context) IsUserSiteAdmin() bool {
-	return ctx.IsSigned && ctx.Doer.IsAdmin
+	return ctx.IsSigned && ctx.Doer.IsAdmin && allowAdminOverride(ctx.Authentication)
+}
+
+// allowAdminOverride is false for credentials limited to public resources, like APIAuthorization decides for API v1
+func allowAdminOverride(authentication auth.AuthenticationResult) bool {
+	if authentication == nil {
+		return true
+	}
+	if reducer := authentication.Reducer(); reducer != nil {
+		return reducer.AllowAdminOverride()
+	}
+	if hasScope, scope := authentication.Scope().Get(); hasScope {
+		publicOnly, err := scope.PublicOnly()
+		return err == nil && !publicOnly
+	}
+	return true
 }
 
 // IsUserRepoAdmin returns true if current user is admin in current repo

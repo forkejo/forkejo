@@ -459,6 +459,28 @@ func TestPackageAccess(t *testing.T) {
 	})
 }
 
+func TestPackageAdminPublicOnlyToken(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	admin := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1, IsAdmin: true})
+	org := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 3, Visibility: api.VisibleTypePublic})
+	url := fmt.Sprintf("/api/packages/%s/generic/test-package/1.0.0/file.bin", org.Name)
+
+	publicOnly := getUserToken(t, admin.Name, auth_model.AccessTokenScopeWritePackage, auth_model.AccessTokenScopePublicOnly)
+	req := NewRequestWithBody(t, "PUT", url, bytes.NewReader([]byte{1, 2, 3})).AddTokenAuth(publicOnly)
+	MakeRequest(t, req, http.StatusUnauthorized)
+
+	full := getUserToken(t, admin.Name, auth_model.AccessTokenScopeWritePackage)
+	req = NewRequestWithBody(t, "PUT", url, bytes.NewReader([]byte{1, 2, 3})).AddTokenAuth(full)
+	MakeRequest(t, req, http.StatusCreated)
+
+	req = NewRequest(t, "DELETE", url).AddTokenAuth(publicOnly)
+	MakeRequest(t, req, http.StatusUnauthorized)
+
+	req = NewRequest(t, "DELETE", url).AddTokenAuth(full)
+	MakeRequest(t, req, http.StatusNoContent)
+}
+
 func TestPackageQuota(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 
