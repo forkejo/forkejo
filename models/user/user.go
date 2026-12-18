@@ -818,7 +818,7 @@ func createUser(ctx context.Context, u *User, createdByAdmin bool, overwriteDefa
 			return err
 		}
 	} else {
-		if err := validation.ValidateEmail(u.Email); err != nil {
+		if err := validation.ValidateEmailOfUser(u.Email, u.Name); err != nil {
 			return err
 		}
 	}

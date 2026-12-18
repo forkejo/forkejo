@@ -76,6 +76,8 @@ func TestSignupEmail(t *testing.T) {
 		{"exampleUser@example.com\r", http.StatusOK, translation.NewLocale("en-US").TrString("form.email_invalid")},
 		{"exampleUser@example.com\n", http.StatusOK, translation.NewLocale("en-US").TrString("form.email_invalid")},
 		{"exampleUser@example.com", http.StatusSeeOther, ""},
+		{"user2@noreply.example.org", http.StatusOK, translation.NewLocale("en-US").TrString("form.email_invalid")},
+		{"exampleUser5@noreply.example.org", http.StatusSeeOther, ""},
 	}
 
 	for i, test := range tests {

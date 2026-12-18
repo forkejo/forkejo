@@ -7,6 +7,9 @@ package validation
 import (
 	"testing"
 
+	"forgejo.org/modules/setting"
+	"forgejo.org/modules/test"
+
 	"github.com/stretchr/testify/assert"
 )
 
@@ -64,6 +67,25 @@ func TestEmailAddressValidate(t *testing.T) {
 	for kase, err := range kases {
 		t.Run(kase, func(t *testing.T) {
 			assert.Equal(t, err, ValidateEmail(kase))
+		})
+	}
+}
+
+func TestValidateEmailOfUser(t *testing.T) {
+	defer test.MockVariableValue(&setting.Service.NoReplyAddress, "noreply.example.org")()
+
+	kases := map[string]error{
+		"alice@example.org":         nil,
+		"bob@example.org":           nil,
+		"alice@noreply.example.org": nil,
+		"ALICE@NOREPLY.EXAMPLE.ORG": nil,
+		"bob@noreply.example.org":   ErrEmailInvalid{"bob@noreply.example.org"},
+		"BOB@NoReply.Example.Org":   ErrEmailInvalid{"BOB@NoReply.Example.Org"},
+		"<bob@noreply.example.org>": ErrEmailInvalid{"<bob@noreply.example.org>"},
+	}
+	for kase, err := range kases {
+		t.Run(kase, func(t *testing.T) {
+			assert.Equal(t, err, ValidateEmailOfUser(kase, "alice"))
 		})
 	}
 }
