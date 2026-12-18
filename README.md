@@ -4,7 +4,7 @@
 
 Forkejo is a security-focused fork of [Forgejo](https://forgejo.org/) with security vulnerabilities fixed. It adopts best practices and follows code quality and correctness.
 
-Forkejo is reproducible.
+Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/forkejo-builds/rebuild/actions), [by GitHub](https://github.com/forkejo/forkejo/actions) (with provenance attested).
 
 ## Forkejo vs Forgejo
 
@@ -31,16 +31,18 @@ Forkejo is reproducible.
 
 ### Planned fixes
 
-| Issue                                                                                                                                  | Forgejo                         |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Reported 2026-12-12, not landed |
-| [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Reported 2026-12-12, not landed |
-| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Reported 2026-12-12, not landed |
-| Stricter checks of email addresses                                                                                                     | Not reported                    |
+| Issue                                                                                                                                  | Forkejo                    | Forgejo   |
+| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------- |
+| [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Not fixed                  | Not fixed |
+| [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Not fixed                  | Not fixed |
+| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Not fixed                  | Not fixed |
+| Stricter checks of email addresses                                                                                                     | Not fixed                  | Not fixed |
+| **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
+| **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
+| **Low severity security vulnerability privately disclosed 2026-12-15**                                                                 | Embargoed until 2026-12-20 | Not fixed |
+| **Medium to high severity security vulnerability privately disclosed 2026-12-18**                                                      | Embargoed until 2026-12-25 | Not fixed |
 
 The Forgejo columns were last checked on 2026-12-18. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
-
-Three more security vulnerabilities have been discovered and are waiting for triage by Forgejo's security team.
 
 ### Infrastructure and signing
 
@@ -57,3 +59,10 @@ Three more security vulnerabilities have been discovered and are waiting for tri
 ## License
 
 [GPLv3.0](LICENSE) or any later version.
+
+## Pin of shame
+
+<img src="https://i.hloth.dev/f23e8d8bc6cfd3a35083942fa2077bf5.avif" alt="From my perspective the only clown here is you" width="400" />
+<img src="https://i.hloth.dev/f7cd52c757774174098d0c32dbb26d32.avif" alt="I'm 100% fine with insulting genAI fanboys for the record, though banning is preferrable; crystal reacted with 💯" width="400" />
+
+don't forget Forgejo maintainers trade your security for their delusions
