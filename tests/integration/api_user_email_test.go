@@ -8,10 +8,13 @@ import (
 	"testing"
 
 	auth_model "forgejo.org/models/auth"
+	"forgejo.org/models/db"
+	user_model "forgejo.org/models/user"
 	api "forgejo.org/modules/structs"
 	"forgejo.org/tests"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAPIListEmails(t *testing.T) {
@@ -90,6 +93,17 @@ func TestAPIAddEmail(t *testing.T) {
 	req = NewRequestWithJSON(t, "POST", "/api/v1/user/emails", &opts).
 		AddTokenAuth(token)
 	MakeRequest(t, req, http.StatusUnprocessableEntity)
+
+	opts = api.CreateEmailOption{
+		Emails: []string{"user1@noreply.example.org"},
+	}
+	req = NewRequestWithJSON(t, "POST", "/api/v1/user/emails", &opts).
+		AddTokenAuth(token)
+	MakeRequest(t, req, http.StatusUnprocessableEntity)
+
+	user, err := user_model.GetUserByEmail(db.DefaultContext, "user1@noreply.example.org")
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, user.ID)
 }
 
 func TestAPIDeleteEmail(t *testing.T) {
