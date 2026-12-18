@@ -308,16 +308,17 @@ func (g *GiteaLocalUploader) CreateReleases(releases ...*base.Release) error {
 		}
 
 		rel := repo_model.Release{
-			RepoID:       g.repo.ID,
-			TagName:      release.TagName,
-			LowerTagName: strings.ToLower(release.TagName),
-			Target:       release.TargetCommitish,
-			Title:        release.Name,
-			Note:         release.Body,
-			IsDraft:      release.Draft,
-			IsPrerelease: release.Prerelease,
-			IsTag:        false,
-			CreatedUnix:  timeutil.TimeStamp(release.Created.Unix()),
+			RepoID:           g.repo.ID,
+			TagName:          release.TagName,
+			LowerTagName:     strings.ToLower(release.TagName),
+			Target:           release.TargetCommitish,
+			Title:            release.Name,
+			Note:             release.Body,
+			IsDraft:          release.Draft,
+			IsPrerelease:     release.Prerelease,
+			HideArchiveLinks: release.HideArchiveLinks,
+			IsTag:            false,
+			CreatedUnix:      timeutil.TimeStamp(release.Created.Unix()),
 		}
 
 		if err := g.remapUser(release, &rel); err != nil {
