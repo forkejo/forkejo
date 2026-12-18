@@ -39,6 +39,7 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 | **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
 | **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
 | **Low severity security vulnerability privately disclosed 2026-12-15**                                                                 | Embargoed until 2026-12-20 | Not fixed |
+| **Medium to high severity security vulnerability privately disclosed 2026-12-18**                                                      | Embargoed until 2026-12-25 | Not fixed |
 
 The Forgejo columns were last checked on 2026-12-18. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
 
