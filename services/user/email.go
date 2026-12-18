@@ -77,7 +77,7 @@ func ReplacePrimaryEmailAddress(ctx context.Context, u *user_model.User, emailSt
 		return nil
 	}
 
-	if err := validation.ValidateEmail(emailStr); err != nil {
+	if err := validation.ValidateEmailOfUser(emailStr, u.Name); err != nil {
 		return err
 	}
 
@@ -122,7 +122,7 @@ func ReplacePrimaryEmailAddress(ctx context.Context, u *user_model.User, emailSt
 
 func AddEmailAddresses(ctx context.Context, u *user_model.User, emails []string) error {
 	for _, emailStr := range emails {
-		if err := validation.ValidateEmail(emailStr); err != nil {
+		if err := validation.ValidateEmailOfUser(emailStr, u.Name); err != nil {
 			return err
 		}
 

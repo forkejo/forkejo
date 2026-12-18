@@ -47,6 +47,23 @@ func ValidateEmail(email string) error {
 	return validateEmailDomain(email)
 }
 
+// ValidateEmail for a user, who can't use the no-reply address of someone else
+func ValidateEmailOfUser(email, name string) error {
+	if err := ValidateEmail(email); err != nil {
+		return err
+	}
+
+	parsedAddress, err := mail.ParseAddress(email)
+	if err != nil {
+		return ErrEmailInvalid{email}
+	}
+	n := strings.LastIndex(parsedAddress.Address, "@")
+	if strings.EqualFold(parsedAddress.Address[n+1:], setting.Service.NoReplyAddress) && !strings.EqualFold(parsedAddress.Address[:n], name) {
+		return ErrEmailInvalid{email}
+	}
+	return nil
+}
+
 // check if email is a valid address when admins manually add or edit users
 func ValidateEmailForAdmin(email string) error {
 	return validateEmailBasic(email)
