@@ -262,6 +262,11 @@ func TestMigrateWithReleases(t *testing.T) {
 		session := loginUser(t, ownerName)
 		token := getTokenForLoggedInUser(t, session, auth_model.AccessTokenScopeWriteRepository, auth_model.AccessTokenScopeReadMisc)
 
+		hidden := unittest.AssertExistsAndLoadBean(t, &repo_model.Release{ID: 1, TagName: "v1.1"})
+		hidden.HideArchiveLinks = true
+		_, err := db.GetEngine(db.DefaultContext).ID(hidden.ID).Cols("hide_archive_links").Update(hidden)
+		require.NoError(t, err)
+
 		for _, s := range []struct {
 			svc structs.GitServiceType
 		}{
@@ -300,6 +305,11 @@ func TestMigrateWithReleases(t *testing.T) {
 				migratedRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{Name: migratedRepoName})
 				// Step 7: check if releases are enabled
 				assert.True(t, migratedRepo.UnitEnabled(db.DefaultContext, unit.TypeReleases))
+				// Step 8: check that releases keep hiding or showing their archive links
+				release := unittest.AssertExistsAndLoadBean(t, &repo_model.Release{RepoID: migratedRepo.ID, TagName: "v1.1"})
+				assert.True(t, release.HideArchiveLinks)
+				release = unittest.AssertExistsAndLoadBean(t, &repo_model.Release{RepoID: migratedRepo.ID, TagName: "v1.0"})
+				assert.False(t, release.HideArchiveLinks)
 			})
 		}
 	})

@@ -267,19 +267,25 @@ func (g *GiteaDownloader) GetLabels() ([]*base.Label, error) {
 	return labels, nil
 }
 
-func (g *GiteaDownloader) convertGiteaRelease(rel *gitea_sdk.Release) *base.Release {
+type ForgejoRelease struct {
+	gitea_sdk.Release
+	HideArchiveLinks bool `json:"hide_archive_links"`
+}
+
+func (g *GiteaDownloader) convertGiteaRelease(rel *ForgejoRelease) *base.Release {
 	r := &base.Release{
-		TagName:         rel.TagName,
-		TargetCommitish: rel.Target,
-		Name:            rel.Title,
-		Body:            rel.Note,
-		Draft:           rel.IsDraft,
-		Prerelease:      rel.IsPrerelease,
-		PublisherID:     rel.Publisher.ID,
-		PublisherName:   rel.Publisher.UserName,
-		PublisherEmail:  rel.Publisher.Email,
-		Published:       rel.PublishedAt,
-		Created:         rel.CreatedAt,
+		TagName:          rel.TagName,
+		TargetCommitish:  rel.Target,
+		Name:             rel.Title,
+		Body:             rel.Note,
+		Draft:            rel.IsDraft,
+		Prerelease:       rel.IsPrerelease,
+		HideArchiveLinks: rel.HideArchiveLinks,
+		PublisherID:      rel.Publisher.ID,
+		PublisherName:    rel.Publisher.UserName,
+		PublisherEmail:   rel.Publisher.Email,
+		Published:        rel.PublishedAt,
+		Created:          rel.CreatedAt,
 	}
 
 	httpClient := allowlist.NewMigrationHTTPClient()
@@ -337,11 +343,13 @@ func (g *GiteaDownloader) GetReleases() ([]*base.Release, error) {
 		default:
 		}
 
-		rl, _, err := g.client.ListReleases(g.repoOwner, g.repoName, gitea_sdk.ListReleasesOptions{ListOptions: gitea_sdk.ListOptions{
+		opt := gitea_sdk.ListReleasesOptions{ListOptions: gitea_sdk.ListOptions{
 			PageSize: g.maxPerPage,
 			Page:     i,
-		}})
-		if err != nil {
+		}}
+		rl := make([]*ForgejoRelease, 0, g.maxPerPage)
+		link := fmt.Sprintf("/repos/%s/%s/releases?%s", url.PathEscape(g.repoOwner), url.PathEscape(g.repoName), opt.QueryEncode())
+		if _, err := getParsedResponse(g.client, "GET", link, nil, nil, &rl); err != nil {
 			return nil, err
 		}
 
