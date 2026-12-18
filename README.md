@@ -30,17 +30,17 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 
 ### Planned fixes
 
-| Issue                                                                                                                                  | Forgejo                           |
-| -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Reported 2026-12-12, not landed   |
-| [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Reported 2026-12-12, not landed   |
-| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Reported 2026-12-12, not landed   |
-| Stricter checks of email addresses                                                                                                     | Not reported                      |
-| **Three more security vulnerabilities have been discovered and privately disclosed**                                                   | Waiting for Forgejo security team |
+| Issue                                                                                                                                  | Forkejo                    | Forgejo   |
+| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------- |
+| [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) Public-only tokens of site admins can write to any public owner's packages | Not fixed                  | Not fixed |
+| [#15636](https://codeberg.org/forgejo/forgejo/issues/15636) Public-only tokens work on packages of limited owners                      | Not fixed                  | Not fixed |
+| [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                      | Not fixed                  | Not fixed |
+| Stricter checks of email addresses                                                                                                     | Not fixed                  | Not fixed |
+| **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
+| **Medium severity security vulnerability privately disclosed 2026-12-15**                                                              | Embargoed until 2026-12-20 | Not fixed |
+| **Low severity security vulnerability privately disclosed 2026-12-15**                                                                 | Embargoed until 2026-12-20 | Not fixed |
 
 The Forgejo columns were last checked on 2026-12-18. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
-
-**Three more security vulnerabilities have been discovered and are waiting for triage by Forgejo's security team.**
 
 ### Infrastructure and signing
 
