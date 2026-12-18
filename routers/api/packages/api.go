@@ -76,7 +76,7 @@ func reqPackageAccess(accessMode perm.AccessMode) func(ctx *context.Context) {
 			}
 
 			if publicOnly {
-				if ctx.Package != nil && ctx.Package.Owner.Visibility.IsPrivate() {
+				if ctx.Package != nil && !ctx.Package.Owner.Visibility.IsPublic() {
 					ctx.Error(http.StatusForbidden, "reqToken", "token scope is limited to public packages")
 					return
 				}

@@ -1211,3 +1211,27 @@ func TestPackageWithTwoFactor(t *testing.T) {
 		})
 	})
 }
+
+func TestPackagePublicOnlyTokenOwnerVisibility(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+	token := getUserToken(t, user.Name, auth_model.AccessTokenScopeWritePackage, auth_model.AccessTokenScopePublicOnly)
+
+	for _, visibility := range []api.VisibleType{api.VisibleTypePublic, api.VisibleTypeLimited, api.VisibleTypePrivate} {
+		t.Run(visibility.String(), func(t *testing.T) {
+			orgName := "public-only-" + visibility.String()
+			req := NewRequestWithJSON(t, "POST", "/api/v1/orgs", &api.CreateOrgOption{UserName: orgName, Visibility: visibility.String()}).
+				AddTokenAuth(getUserToken(t, user.Name, auth_model.AccessTokenScopeWriteOrganization))
+			MakeRequest(t, req, http.StatusCreated)
+
+			req = NewRequestWithBody(t, "PUT", fmt.Sprintf("/api/packages/%s/generic/test-package/1.0.0/file.bin", orgName), bytes.NewReader([]byte{1, 2, 3})).
+				AddTokenAuth(token)
+			if visibility.IsPublic() {
+				MakeRequest(t, req, http.StatusCreated)
+				return
+			}
+			MakeRequest(t, req, http.StatusForbidden)
+		})
+	}
+}
