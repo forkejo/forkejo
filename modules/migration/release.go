@@ -25,18 +25,19 @@ type ReleaseAsset struct {
 
 // Release represents a release
 type Release struct {
-	TagName         string `yaml:"tag_name"`         // SECURITY: This must pass git.IsValidRefPattern
-	TargetCommitish string `yaml:"target_commitish"` // SECURITY: This must pass git.IsValidRefPattern
-	Name            string
-	Body            string
-	Draft           bool
-	Prerelease      bool
-	PublisherID     int64  `yaml:"publisher_id"`
-	PublisherName   string `yaml:"publisher_name"`
-	PublisherEmail  string `yaml:"publisher_email"`
-	Assets          []*ReleaseAsset
-	Created         time.Time
-	Published       time.Time
+	TagName          string `yaml:"tag_name"`         // SECURITY: This must pass git.IsValidRefPattern
+	TargetCommitish  string `yaml:"target_commitish"` // SECURITY: This must pass git.IsValidRefPattern
+	Name             string
+	Body             string
+	Draft            bool
+	Prerelease       bool
+	HideArchiveLinks bool   `yaml:"hide_archive_links"`
+	PublisherID      int64  `yaml:"publisher_id"`
+	PublisherName    string `yaml:"publisher_name"`
+	PublisherEmail   string `yaml:"publisher_email"`
+	Assets           []*ReleaseAsset
+	Created          time.Time
+	Published        time.Time
 }
 
 // GetExternalName ExternalUserMigrated interface
