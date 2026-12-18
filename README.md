@@ -62,7 +62,7 @@ The Forgejo columns were last checked on 2026-12-18. [PATCHES.md](.forkejo/PATCH
 
 ## Pin of shame
 
-<img src="https://forkejo.org/forkejo/forkejo/attachments/f1d76a9e-79a2-4faf-bbde-2c9fb5aba71e" alt="From my perspective the only clown here is you" width="400" />
-<img src="https://forkejo.org/forkejo/forkejo/attachments/0b5c6411-aa09-46ab-8497-8aebfc46056e" alt="I'm 100% fine with insulting genAI fanboys for the record, though banning is preferrable; crystal reacted with 💯" width="400" />
+<img src="https://i.hloth.dev/f23e8d8bc6cfd3a35083942fa2077bf5.avif" alt="From my perspective the only clown here is you" width="400" />
+<img src="https://i.hloth.dev/f7cd52c757774174098d0c32dbb26d32.avif" alt="I'm 100% fine with insulting genAI fanboys for the record, though banning is preferrable; crystal reacted with 💯" width="400" />
 
 don't forget Forgejo maintainers trade your security for their delusions
