@@ -205,7 +205,7 @@ func TestReducer(t *testing.T) {
 		t.Run("unrestricted grant", func(t *testing.T) {
 			grant := &auth_model.OAuth2Grant{
 				UserID:        2,
-				ApplicationID: 100, // fake, but required here for unique constraint
+				ApplicationID: 1,
 				Scope:         "write:repository",
 			}
 			_, err := db.GetEngine(t.Context()).Insert(grant)
@@ -243,7 +243,7 @@ func TestReducer(t *testing.T) {
 		t.Run("public-only grant", func(t *testing.T) {
 			grant := &auth_model.OAuth2Grant{
 				UserID:        2,
-				ApplicationID: 101, // fake, but required here for unique constraint
+				ApplicationID: 2,
 				Scope:         "write:repository public-only",
 			}
 			_, err := db.GetEngine(t.Context()).Insert(grant)

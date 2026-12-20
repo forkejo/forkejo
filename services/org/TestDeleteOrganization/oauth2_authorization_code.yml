@@ -1,0 +1,12 @@
+-
+  id: 1001
+  grant_id: 1001
+  code: "orgauthcode"
+  redirect_uri: "https://example.com/org"
+  valid_until: 3546869730
+-
+  id: 1002
+  grant_id: 1002
+  code: "instanceauthcode"
+  redirect_uri: "https://example.com/instance"
+  valid_until: 3546869730
