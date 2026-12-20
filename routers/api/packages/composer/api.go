@@ -9,6 +9,7 @@ import (
 	"time"
 
 	packages_model "forgejo.org/models/packages"
+	repo_model "forgejo.org/models/repo"
 	composer_module "forgejo.org/modules/packages/composer"
 )
 
@@ -91,7 +92,8 @@ type Source struct {
 	Reference string `json:"reference"`
 }
 
-func createPackageMetadataResponse(registryURL string, pds []*packages_model.PackageDescriptor) *PackageMetadataResponse {
+// createPackageMetadataResponse uses repo as the source of the package, it must be nil if the doer can't access the linked repository
+func createPackageMetadataResponse(registryURL string, pds []*packages_model.PackageDescriptor, repo *repo_model.Repository) *PackageMetadataResponse {
 	versions := make([]*PackageVersionMetadata, 0, len(pds))
 
 	for _, pd := range pds {
@@ -115,9 +117,9 @@ func createPackageMetadataResponse(registryURL string, pds []*packages_model.Pac
 				Checksum: pd.Files[0].Blob.HashSHA1,
 			},
 		}
-		if pd.Repository != nil {
+		if repo != nil {
 			pkg.Source = Source{
-				URL:       pd.Repository.HTMLURL(),
+				URL:       repo.HTMLURL(),
 				Type:      "git",
 				Reference: pd.Version.Version,
 			}
