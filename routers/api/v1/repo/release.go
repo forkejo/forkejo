@@ -291,6 +291,10 @@ func CreateRelease(ctx *context.APIContext) {
 		rel.Target = form.Target
 
 		if err = release_service.UpdateRelease(ctx, ctx.Doer(), ctx.Repo().GitRepo, rel, true, nil); err != nil {
+			if models.IsErrProtectedTagName(err) {
+				ctx.Error(http.StatusUnprocessableEntity, "ProtectedTagName", err)
+				return
+			}
 			ctx.Error(http.StatusInternalServerError, "UpdateRelease", err)
 			return
 		}
@@ -333,6 +337,8 @@ func EditRelease(ctx *context.APIContext) {
 	//     "$ref": "#/responses/Release"
 	//   "404":
 	//     "$ref": "#/responses/notFound"
+	//   "422":
+	//     "$ref": "#/responses/validationError"
 
 	form := web.GetForm(ctx).(*api.EditReleaseOption)
 	id := ctx.ParamsInt64(":id")
@@ -368,6 +374,10 @@ func EditRelease(ctx *context.APIContext) {
 		rel.HideArchiveLinks = *form.HideArchiveLinks
 	}
 	if err := release_service.UpdateRelease(ctx, ctx.Doer(), ctx.Repo().GitRepo, rel, false, nil); err != nil {
+		if models.IsErrProtectedTagName(err) {
+			ctx.Error(http.StatusUnprocessableEntity, "ProtectedTagName", err)
+			return
+		}
 		ctx.Error(http.StatusInternalServerError, "UpdateRelease", err)
 		return
 	}
