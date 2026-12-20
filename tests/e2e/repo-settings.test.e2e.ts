@@ -9,7 +9,7 @@
 import {expect} from '@playwright/test';
 import {test, dynamic_id} from './utils_e2e.ts';
 import {screenshot} from './shared/screenshots.ts';
-import {validate_form} from './shared/forms.ts';
+import {validate_form, validate_help_gaps} from './shared/forms.ts';
 
 test.use({user: 'user2'});
 
@@ -68,6 +68,17 @@ test.describe('repo branch protection settings', () => {
     await expect(page.locator('.repo-setting-content .header')).toContainText('Protection rules for branch', {ignoreCase: true, useInnerText: true});
     await screenshot(page);
   });
+});
+
+test('repo branch protection help texts', async ({page}) => {
+  const response = await page.goto('/user2/repo1/settings/branches/edit');
+  expect(response?.status()).toBe(200);
+
+  const names = ['dismiss_stale_approvals', 'ignore_stale_approvals', 'block_on_rejected_reviews', 'require_signed_commits', 'enable_status_check', 'enable_merge_whitelist'];
+  const inputs = page.locator(names.map((name) => `input[name="${name}"]`).join(', '));
+  await expect(inputs).toHaveCount(7);
+
+  await validate_help_gaps(inputs);
 });
 
 test.describe('repo actions secrets settings', () => {
