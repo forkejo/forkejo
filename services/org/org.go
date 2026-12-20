@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"forgejo.org/models"
+	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
 	org_model "forgejo.org/models/organization"
 	packages_model "forgejo.org/models/packages"
@@ -139,6 +140,10 @@ func DeleteOrganization(ctx context.Context, org *org_model.Organization, purge 
 
 	if err := org_model.DeleteOrganization(ctx, org); err != nil {
 		return fmt.Errorf("DeleteOrganization: %w", err)
+	}
+
+	if err := auth_model.DeleteOAuth2RelictsByUserID(ctx, org.ID); err != nil {
+		return fmt.Errorf("DeleteOAuth2RelictsByUserID: %w", err)
 	}
 
 	if err := committer.Commit(); err != nil {

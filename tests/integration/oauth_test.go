@@ -584,6 +584,146 @@ func TestRefreshTokenCrossClientUsage(t *testing.T) {
 	MakeRequest(t, req, http.StatusOK)
 }
 
+type oauthTestClient struct {
+	app     *auth_model.OAuth2Application
+	secret  string
+	session *TestSession
+}
+
+func newOAuthTestClient(t *testing.T, ownerID int64, session *TestSession) *oauthTestClient {
+	t.Helper()
+
+	app, err := auth_model.CreateOAuth2Application(t.Context(), auth_model.CreateOAuth2ApplicationOptions{
+		Name:               "deleted-owner-test",
+		UserID:             ownerID,
+		ConfidentialClient: true,
+		RedirectURIs:       []string{"https://example.com/callback"},
+	})
+	require.NoError(t, err)
+	secret, err := app.GenerateClientSecret(t.Context())
+	require.NoError(t, err)
+
+	client := &oauthTestClient{app: app, secret: secret, session: session}
+	session.MakeRequest(t, NewRequest(t, "GET", client.authorizeURL()), http.StatusOK)
+	session.MakeRequest(t, NewRequestWithValues(t, "POST", "/login/oauth/grant", map[string]string{
+		"client_id":    app.ClientID,
+		"redirect_uri": app.RedirectURIs[0],
+		"state":        "thestate",
+		"granted":      "true",
+	}), http.StatusSeeOther)
+	return client
+}
+
+func (c *oauthTestClient) authorizeURL() string {
+	return fmt.Sprintf("/login/oauth/authorize?client_id=%s&redirect_uri=%s&response_type=code&state=thestate", c.app.ClientID, url.QueryEscape(c.app.RedirectURIs[0]))
+}
+
+func (c *oauthTestClient) newCode(t *testing.T) string {
+	t.Helper()
+	resp := c.session.MakeRequest(t, NewRequest(t, "GET", c.authorizeURL()), http.StatusSeeOther)
+	redirect, err := url.Parse(test.RedirectURL(resp))
+	require.NoError(t, err)
+	return redirect.Query().Get("code")
+}
+
+func (c *oauthTestClient) requestToken(t *testing.T, grantType, parameter, value string, expectedStatus int) *httptest.ResponseRecorder {
+	t.Helper()
+	return MakeRequest(t, NewRequestWithValues(t, "POST", "/login/oauth/access_token", map[string]string{
+		"grant_type":    grantType,
+		"client_id":     c.app.ClientID,
+		"client_secret": c.secret,
+		"redirect_uri":  c.app.RedirectURIs[0],
+		parameter:       value,
+	}), expectedStatus)
+}
+
+func (c *oauthTestClient) exchangeCode(t *testing.T, code string) auth.AccessTokenResponse {
+	t.Helper()
+	var tokens auth.AccessTokenResponse
+	DecodeJSON(t, c.requestToken(t, "authorization_code", "code", code, http.StatusOK), &tokens)
+	return tokens
+}
+
+func (c *oauthTestClient) refresh(t *testing.T, refreshToken string) auth.AccessTokenResponse {
+	t.Helper()
+	var tokens auth.AccessTokenResponse
+	DecodeJSON(t, c.requestToken(t, "refresh_token", "refresh_token", refreshToken, http.StatusOK), &tokens)
+	return tokens
+}
+
+func (c *oauthTestClient) assertRefused(t *testing.T, tokens auth.AccessTokenResponse, code string) {
+	t.Helper()
+
+	var tokenError auth.AccessTokenErrorResponse
+	DecodeJSON(t, c.requestToken(t, "refresh_token", "refresh_token", tokens.RefreshToken, http.StatusBadRequest), &tokenError)
+	assert.EqualValues(t, "invalid_client", tokenError.ErrorCode)
+
+	tokenError = auth.AccessTokenErrorResponse{}
+	DecodeJSON(t, c.requestToken(t, "authorization_code", "code", code, http.StatusBadRequest), &tokenError)
+	assert.EqualValues(t, "invalid_client", tokenError.ErrorCode)
+
+	MakeRequest(t, NewRequest(t, "GET", "/api/v1/repos/user2/repo2").AddTokenAuth(tokens.AccessToken), http.StatusUnauthorized)
+
+	introspectReq := NewRequestWithValues(t, "POST", "/login/oauth/introspect", map[string]string{"token": tokens.AccessToken})
+	introspectReq.SetBasicAuth(c.app.ClientID, c.secret)
+	MakeRequest(t, introspectReq, http.StatusUnauthorized)
+
+	resp := c.session.MakeRequest(t, NewRequest(t, "GET", c.authorizeURL()), http.StatusBadRequest)
+	assert.Contains(t, resp.Body.String(), "Client ID not registered")
+}
+
+func TestOAuthApplicationOfDeletedOrganization(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	session := loginUser(t, "user2")
+	org := unittest.AssertExistsAndLoadBean(t, &user_model.User{Name: "org6"})
+	orgClient := newOAuthTestClient(t, org.ID, session)
+	orgTokens := orgClient.refresh(t, orgClient.exchangeCode(t, orgClient.newCode(t)).RefreshToken)
+	orgCode := orgClient.newCode(t)
+	instanceClient := newOAuthTestClient(t, 0, session)
+	instanceTokens := instanceClient.exchangeCode(t, instanceClient.newCode(t))
+	instanceCode := instanceClient.newCode(t)
+
+	privateRepoReq := func(tokens auth.AccessTokenResponse) *RequestWrapper {
+		return NewRequest(t, "GET", "/api/v1/repos/user2/repo2").AddTokenAuth(tokens.AccessToken)
+	}
+	MakeRequest(t, privateRepoReq(orgTokens), http.StatusOK)
+
+	MakeRequest(t, NewRequest(t, "DELETE", "/api/v1/orgs/org6").AddBasicAuth("user5"), http.StatusNoContent)
+
+	t.Run("Organization application", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		orgClient.assertRefused(t, orgTokens, orgCode)
+		unittest.AssertNotExistsBean(t, &auth_model.OAuth2Application{ID: orgClient.app.ID})
+		unittest.AssertNotExistsBean(t, &auth_model.OAuth2Grant{ApplicationID: orgClient.app.ID})
+		unittest.AssertNotExistsBean(t, &auth_model.OAuth2AuthorizationCode{Code: orgCode})
+	})
+
+	t.Run("Instance-wide application", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		MakeRequest(t, privateRepoReq(instanceTokens), http.StatusOK)
+		MakeRequest(t, privateRepoReq(instanceClient.refresh(t, instanceTokens.RefreshToken)), http.StatusOK)
+		MakeRequest(t, privateRepoReq(instanceClient.exchangeCode(t, instanceCode)), http.StatusOK)
+	})
+}
+
+func TestOAuthApplicationWithNonexistentOwner(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	org := unittest.AssertExistsAndLoadBean(t, &user_model.User{Name: "org6"})
+	client := newOAuthTestClient(t, org.ID, loginUser(t, "user2"))
+	tokens := client.exchangeCode(t, client.newCode(t))
+	code := client.newCode(t)
+
+	// Organizations deleted by earlier versions left their applications, grants and authorization codes behind.
+	_, err := db.GetEngine(t.Context()).ID(client.app.ID).Cols("uid").Update(&auth_model.OAuth2Application{UID: unittest.NonexistentID})
+	require.NoError(t, err)
+
+	client.assertRefused(t, tokens, code)
+}
+
 func TestSignInOAuthCallbackSignIn(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 
