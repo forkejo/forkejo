@@ -53,6 +53,8 @@ v17.0.3-1 was published after the local build only. GitHub Actions rebuilt it on
 
 v17.0.4-1 was published on 2026-12-18 after all builds matched: the local build on an arm64 Mac, Hetzner, Vultr, and GitHub Actions on amd64 and arm64 runners.
 
+v17.0.4-2 was published on 2026-12-20 after all builds matched: Hetzner, Vultr, and GitHub Actions on amd64 and arm64 runners. The local build on an arm64 Mac matched for amd64 and arm64, but ran out of disk space three times on arm-6, so the published arm-6 files are those built by GitHub Actions.
+
 Once the toolchain is archived, the GitHub mirror also rebuilds published releases on a schedule and reports any difference.
 
 ## Signing
