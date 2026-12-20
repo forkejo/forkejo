@@ -1,4 +1,4 @@
-import {expect, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
 import {accessibilityCheck} from './accessibility.ts';
 
 export async function validate_form({page}: {page: Page}, scope: 'form' | 'fieldset' = 'form') {
@@ -42,4 +42,24 @@ export async function validate_form({page}: {page: Page}, scope: 'form' | 'field
       expect(boxes[i].y + boxes[i].height).toBeGreaterThanOrEqual(boxes[i - 1].y + boxes[i - 1].height);
     }
   }
+}
+
+// assert that the help text of each checkbox or radio button starts below the text of its option, all with the same gap
+export async function validate_help_gaps(inputs: Locator) {
+  const gaps = await inputs.evaluateAll((elements) => elements.map((input) => {
+    const label = input.closest('label') ?? document.querySelector(`label[for="${input.id}"]`);
+    const help = label.querySelector('.help') ?? input.closest('.field').querySelector('.help');
+    const range = document.createRange();
+    let textBottom = -Infinity;
+    for (const node of label.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+      range.selectNodeContents(node);
+      textBottom = Math.max(textBottom, range.getBoundingClientRect().bottom);
+    }
+    return help.getBoundingClientRect().top - textBottom;
+  }));
+  for (const gap of gaps) {
+    expect(gap, `gaps: ${gaps.join(', ')}`).toBeGreaterThan(0);
+  }
+  expect(new Set(gaps.map(Math.round)).size, `gaps: ${gaps.join(', ')}`).toBe(1);
 }
