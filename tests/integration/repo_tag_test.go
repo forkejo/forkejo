@@ -7,18 +7,25 @@ package integration
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
 	"forgejo.org/models"
+	activities_model "forgejo.org/models/activities"
 	auth_model "forgejo.org/models/auth"
+	"forgejo.org/models/db"
+	git_model "forgejo.org/models/git"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/git"
+	"forgejo.org/modules/gitrepo"
 	repo_module "forgejo.org/modules/repository"
 	api "forgejo.org/modules/structs"
+	"forgejo.org/modules/test"
+	"forgejo.org/modules/translation"
 	"forgejo.org/services/release"
 	"forgejo.org/tests"
 
@@ -151,6 +158,188 @@ func TestCreateNewTagProtected(t *testing.T) {
 			tagsTab := htmlDoc.Find(".release-title-wrap h4")
 			assert.Contains(t, tagsTab.Text(), "force update v2")
 		})
+	})
+}
+
+func TestEditReleaseProtectedTag(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 4})
+	owner := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: repo.OwnerID})
+	writer := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 4})
+
+	ownerSession := loginUser(t, owner.Name)
+	writerSession := loginUser(t, writer.Name)
+	ownerToken := getTokenForLoggedInUser(t, ownerSession, auth_model.AccessTokenScopeWriteRepository)
+	writerToken := getTokenForLoggedInUser(t, writerSession, auth_model.AccessTokenScopeWriteRepository)
+
+	gitRepo, err := gitrepo.OpenRepository(git.DefaultContext, repo)
+	require.NoError(t, err)
+	defer gitRepo.Close()
+
+	// The fixture protects every tag that matches /v.+/.
+	allowOnly := func(t *testing.T, user *user_model.User) {
+		t.Helper()
+		protectedTag := unittest.AssertExistsAndLoadBean(t, &git_model.ProtectedTag{RepoID: repo.ID})
+		protectedTag.AllowlistUserIDs = []int64{user.ID}
+		require.NoError(t, git_model.UpdateProtectedTag(db.DefaultContext, protectedTag))
+	}
+
+	createRelease := func(t *testing.T, token, tagName string, isDraft bool) *repo_model.Release {
+		t.Helper()
+		req := NewRequestWithJSON(t, "POST", fmt.Sprintf("/api/v1/repos/%s/releases", repo.FullName()), &api.CreateReleaseOption{
+			TagName: tagName,
+			Title:   tagName,
+			IsDraft: isDraft,
+		}).AddTokenAuth(token)
+		MakeRequest(t, req, http.StatusCreated)
+		return unittest.AssertExistsAndLoadBean(t, &repo_model.Release{RepoID: repo.ID, TagName: tagName})
+	}
+
+	editAPI := func(t *testing.T, token string, rel *repo_model.Release, opts *api.EditReleaseOption, expectedStatus int) {
+		t.Helper()
+		req := NewRequestWithJSON(t, "PATCH", fmt.Sprintf("/api/v1/repos/%s/releases/%d", repo.FullName(), rel.ID), opts).AddTokenAuth(token)
+		MakeRequest(t, req, expectedStatus)
+	}
+
+	publishWeb := func(t *testing.T, session *TestSession, rel *repo_model.Release) *httptest.ResponseRecorder {
+		t.Helper()
+		req := NewRequestWithValues(t, "POST", fmt.Sprintf("%s/releases/edit/%s", repo.Link(), rel.TagName), map[string]string{
+			"title": rel.Title,
+		})
+		return session.MakeRequest(t, req, NoExpectedStatus)
+	}
+
+	assertNotCreated := func(t *testing.T, rel *repo_model.Release, tagName string) {
+		t.Helper()
+		assert.False(t, gitRepo.IsTagExist(tagName))
+		after := unittest.AssertExistsAndLoadBean(t, &repo_model.Release{ID: rel.ID})
+		assert.Equal(t, rel.TagName, after.TagName)
+		assert.Equal(t, rel.IsDraft, after.IsDraft)
+		unittest.AssertNotExistsBean(t, &activities_model.Action{RepoID: repo.ID, RefName: "refs/tags/" + tagName})
+	}
+
+	assertCreatedBy := func(t *testing.T, doer *user_model.User, rel *repo_model.Release, tagName string) {
+		t.Helper()
+		assert.True(t, gitRepo.IsTagExist(tagName))
+		after := unittest.AssertExistsAndLoadBean(t, &repo_model.Release{ID: rel.ID})
+		assert.Equal(t, tagName, after.TagName)
+		assert.False(t, after.IsDraft)
+		assert.Equal(t, rel.PublisherID, after.PublisherID)
+		action := unittest.AssertExistsAndLoadBean(t, &activities_model.Action{
+			UserID:  doer.ID,
+			RepoID:  repo.ID,
+			OpType:  activities_model.ActionPushTag,
+			RefName: "refs/tags/" + tagName,
+		})
+		assert.Equal(t, doer.ID, action.ActUserID)
+	}
+
+	published := false
+
+	t.Run("API rename", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		allowOnly(t, owner)
+		rel := createRelease(t, ownerToken, "1.0", false)
+		target, err := gitRepo.GetBranchCommitID(repo.DefaultBranch)
+		require.NoError(t, err)
+		opts := &api.EditReleaseOption{TagName: "v1.0", Target: target}
+
+		editAPI(t, writerToken, rel, opts, http.StatusUnprocessableEntity)
+		assertNotCreated(t, rel, "v1.0")
+
+		editAPI(t, ownerToken, rel, opts, http.StatusOK)
+		assertCreatedBy(t, owner, rel, "v1.0")
+	})
+
+	t.Run("API publish draft", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		allowOnly(t, owner)
+		rel := createRelease(t, ownerToken, "v2.0", true)
+		opts := &api.EditReleaseOption{IsDraft: &published}
+
+		editAPI(t, writerToken, rel, opts, http.StatusUnprocessableEntity)
+		assertNotCreated(t, rel, "v2.0")
+
+		editAPI(t, ownerToken, rel, opts, http.StatusOK)
+		assertCreatedBy(t, owner, rel, "v2.0")
+	})
+
+	t.Run("API publisher no longer allowed", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		allowOnly(t, owner)
+		rel := createRelease(t, ownerToken, "v3.0", true)
+		opts := &api.EditReleaseOption{IsDraft: &published}
+		allowOnly(t, writer)
+
+		editAPI(t, ownerToken, rel, opts, http.StatusUnprocessableEntity)
+		assertNotCreated(t, rel, "v3.0")
+
+		editAPI(t, writerToken, rel, opts, http.StatusOK)
+		assertCreatedBy(t, writer, rel, "v3.0")
+	})
+
+	t.Run("Web publish draft", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		allowOnly(t, owner)
+		rel := createRelease(t, ownerToken, "v4.0", true)
+
+		resp := publishWeb(t, writerSession, rel)
+		assert.Equal(t, http.StatusBadRequest, resp.Code)
+		assert.Contains(t, resp.Body.String(), translation.NewLocale("en-US").TrString("repo.release.tag_name_protected"))
+		assertNotCreated(t, rel, "v4.0")
+
+		resp = publishWeb(t, ownerSession, rel)
+		assert.Equal(t, repo.Link()+"/releases", test.RedirectURL(resp))
+		assertCreatedBy(t, owner, rel, "v4.0")
+	})
+
+	t.Run("Web publisher no longer allowed", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		allowOnly(t, owner)
+		rel := createRelease(t, ownerToken, "v5.0", true)
+		allowOnly(t, writer)
+
+		resp := publishWeb(t, ownerSession, rel)
+		assert.Equal(t, http.StatusBadRequest, resp.Code)
+		assertNotCreated(t, rel, "v5.0")
+
+		resp = publishWeb(t, writerSession, rel)
+		assert.Equal(t, repo.Link()+"/releases", test.RedirectURL(resp))
+		assertCreatedBy(t, writer, rel, "v5.0")
+	})
+
+	t.Run("Create after deleting draft", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		// Deleting a draft keeps its tag in the database, although the tag doesn't exist in Git.
+		allowOnly(t, owner)
+		rel := createRelease(t, writerToken, "v6.0", true)
+		req := NewRequestf(t, "DELETE", "/api/v1/repos/%s/releases/%d", repo.FullName(), rel.ID).AddTokenAuth(writerToken)
+		MakeRequest(t, req, http.StatusNoContent)
+
+		createURL := fmt.Sprintf("/api/v1/repos/%s/releases", repo.FullName())
+		opts := &api.CreateReleaseOption{TagName: rel.TagName, Target: repo.DefaultBranch}
+		MakeRequest(t, NewRequestWithJSON(t, "POST", createURL, opts).AddTokenAuth(writerToken), http.StatusUnprocessableEntity)
+
+		req = NewRequestWithValues(t, "POST", repo.Link()+"/releases/new", map[string]string{
+			"tag_name":   rel.TagName,
+			"tag_target": repo.DefaultBranch,
+			"title":      rel.Title,
+		})
+		resp := writerSession.MakeRequest(t, req, http.StatusBadRequest)
+		assert.Contains(t, resp.Body.String(), translation.NewLocale("en-US").TrString("repo.release.tag_name_protected"))
+
+		assert.False(t, gitRepo.IsTagExist(rel.TagName))
+		unittest.AssertExistsAndLoadBean(t, &repo_model.Release{ID: rel.ID, IsTag: true})
+
+		MakeRequest(t, NewRequestWithJSON(t, "POST", createURL, opts).AddTokenAuth(ownerToken), http.StatusCreated)
+		assert.True(t, gitRepo.IsTagExist(rel.TagName))
 	})
 }
 
