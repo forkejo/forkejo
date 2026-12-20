@@ -36,24 +36,24 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 
 ### Planned fixes
 
-| Issue                                                                             | Forkejo                    | Forgejo   |
-| --------------------------------------------------------------------------------- | -------------------------- | --------- |
-| **Medium severity security vulnerability privately disclosed 2026-12-15**         | Embargoed until 2026-12-20 | Not fixed |
-| **Medium severity security vulnerability privately disclosed 2026-12-15**         | Embargoed until 2026-12-20 | Not fixed |
-| **Low severity security vulnerability privately disclosed 2026-12-15**            | Embargoed until 2026-12-20 | Not fixed |
-| **Medium to high severity security vulnerability privately disclosed 2026-12-18** | Embargoed until 2026-12-25 | Not fixed |
+| Issue                                                         | Forkejo                    | Forgejo   |
+| ------------------------------------------------------------- | -------------------------- | --------- |
+| **Security (medium):** privately disclosed 2026-12-15         | Embargoed until 2026-12-20 | Not fixed |
+| **Security (medium):** privately disclosed 2026-12-15         | Embargoed until 2026-12-20 | Not fixed |
+| **Security (low):** privately disclosed 2026-12-15            | Embargoed until 2026-12-20 | Not fixed |
+| **Security (medium to high):** privately disclosed 2026-12-18 | Embargoed until 2026-12-25 | Not fixed |
 
 The Forgejo columns were last checked on 2026-12-18. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
 
 ### Infrastructure and signing
 
-|                   | Forkejo                                                                                                     | Forgejo                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Release builds    | Two computers must produce the same checksums                                                               | [No independent rebuild documented](https://forgejo.org/docs/latest/contributor/release/)    |
-| Build environment | Images pinned by digest, no cache                                                                           | New Debian container for every job                                                           |
-| Signing           | On the release manager's computer, never in CI                                                              | [In CI](https://forgejo.org/docs/latest/contributor/release/), on a private Forgejo instance |
-| What is signed    | Checksums, release tags and every commit                                                                    | Binaries and source archive                                                                  |
-| Servers           | [NixOS from signed commits](https://forkejo.org/forkejo/infra), root filesystem in RAM, login with Touch ID | [Hetzner, Octopuce and Codeberg](https://code.forgejo.org/infrastructure/documentation)      |
+|                   | Forkejo                                                                                                                | Forgejo                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Release builds    | Multiple ephemeral VMs must produce the same checksums                                                                 | [No independent rebuild documented](https://forgejo.org/docs/latest/contributor/release/)    |
+| Build environment | Images pinned by digest, no cache                                                                                      | New Debian container for every job                                                           |
+| Signing           | Offline                                                                                                                | [In CI](https://forgejo.org/docs/latest/contributor/release/), on a private Forgejo instance |
+| What is signed    | Checksums, release tags and every commit                                                                               | Binaries and source archive                                                                  |
+| Servers           | [NixOS from signed commits](https://forkejo.org/forkejo/infra), root filesystem in RAM, keys protected with biometrics | [Hetzner, Octopuce and Codeberg](https://code.forgejo.org/infrastructure/documentation)      |
 
 [RELEASES.md](.forkejo/RELEASES.md) describes how releases are built, signed and verified.
 
