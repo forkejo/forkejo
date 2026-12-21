@@ -4,17 +4,16 @@
 
 - Security fixes.
 - Fixes for incorrect behavior: data loss, crashes, wrong permission checks, broken forms.
+- Basic layout fixes, labeled `layout`: elements that overlap or touch, and spacing that differs from the same element elsewhere. They reuse markup and styles that Forgejo already has, and change no wording, colors or behavior.
 - Tests.
 - Code quality changes that don't change behavior.
 - Dependency updates that fix a security issue.
 
 ## Not accepted
 
-- Changes to design, layout or wording.
+- Other changes to design, layout or wording.
 - New features, settings or registries.
 - Changed defaults.
-
-Basic layout fixes may be accepted later under a separate label. Until then they stay out.
 
 ## Requirements for every change
 
