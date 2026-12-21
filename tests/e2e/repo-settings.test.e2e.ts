@@ -11,7 +11,7 @@
 import {expect} from '@playwright/test';
 import {test, dynamic_id} from './utils_e2e.ts';
 import {screenshot} from './shared/screenshots.ts';
-import {validate_form} from './shared/forms.ts';
+import {validate_form, validate_help_gaps} from './shared/forms.ts';
 
 test.use({user: 'user2'});
 
@@ -31,6 +31,17 @@ test('repo webhook settings', async ({page}) => {
   await page.locator('input[name="events"][value="send_everything"]').click();
   await expect(page.locator('.hide-unless-checked')).toBeHidden();
   await screenshot(page);
+});
+
+test('repo settings descriptions of checkboxes and radio buttons', async ({page}) => {
+  const response = await page.goto('/user2/repo1/settings');
+  expect(response?.status()).toBe(200);
+
+  await page.locator('details:has(#push_mirror_use_ssh) > summary').click();
+  const inputs = page.locator('#push_mirror_use_ssh, input[name="trust_model"]');
+  await expect(inputs).toHaveCount(5);
+
+  await validate_help_gaps(inputs);
 });
 
 test.describe('repo branch protection settings', () => {
