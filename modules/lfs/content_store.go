@@ -103,6 +103,12 @@ func (s *ContentStore) Verify(pointer Pointer) (bool, error) {
 	return true, nil
 }
 
+// VerifyContent checks the size and hash, stopping if the stream exceeds the pointer size.
+func VerifyContent(pointer Pointer, reader io.Reader) error {
+	_, err := io.Copy(io.Discard, newHashingReader(pointer.Size, pointer.Oid, reader))
+	return err
+}
+
 // ReadMetaObject will read a git_model.LFSMetaObject and return a reader
 func ReadMetaObject(pointer Pointer) (io.ReadSeekCloser, error) {
 	contentStore := NewContentStore()

@@ -22,7 +22,6 @@ import (
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/git"
 	"forgejo.org/modules/gitrepo"
-	"forgejo.org/modules/lfs"
 	"forgejo.org/modules/log"
 	"forgejo.org/modules/migration"
 	"forgejo.org/modules/process"
@@ -720,7 +719,9 @@ func TestMirrorPullLFS(t *testing.T) {
 				migrations_allowlist.Init() // reinitialize for changed allowList
 			}()
 
-			// Push a new LFS object to the source repo so that it is found during the next sync:
+			// Push a new LFS object to the source repo so that it is found during the next sync. The sync downloads it
+			// although the two local repositories share the LFS content store, because only its content links it to the
+			// mirror:
 			req := NewRequestWithJSON(t,
 				"POST",
 				fmt.Sprintf("/api/v1/repos/%s/%s/contents/my-second-lfs-file.txt", sourceRepo.OwnerName, sourceRepo.Name),
@@ -731,25 +732,13 @@ func TestMirrorPullLFS(t *testing.T) {
 					ContentBase64: base64.StdEncoding.EncodeToString([]byte("Hello, this is a new file!")),
 				}).AddTokenAuth(apiToken)
 			MakeRequest(t, req, http.StatusCreated)
-			resp := session.MakeRequest(t,
-				NewRequest(t, "GET", fmt.Sprintf("/api/v1/repos/user2/%s/raw/%s/my-second-lfs-file.txt", sourceRepo.Name, sourceRepo.DefaultBranch)).AddTokenAuth(apiToken),
-				http.StatusOK)
-
-			// Awkwardly this test won't try to download the LFS object because we're syncing between two local
-			// repositories and the LFS content store will be shared between them, so the content pointer is already
-			// present.  To ensure the LFS client is triggered, delete the content... of course it won't be available to
-			// be synced then, but we're expecting an error in this test case.
-			pointer, err := lfs.ReadPointerFromBuffer(resp.Body.Bytes())
-			require.NoError(t, err)
-			contentStore := lfs.NewContentStore()
-			contentStore.Delete(pointer.RelativePath())
 
 			// In order to pass the migration URL check, but fail on the LFS endpoint access, we'll reconfigure the LFS
 			// endpoint to a different domain name which is prohibited:
 			mirrorRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{Name: mirror})
 			mirrorObj := unittest.AssertExistsAndLoadBean(t, &repo_model.Mirror{RepoID: mirrorRepo.ID})
 			mirrorObj.LFSEndpoint = "https://example.com/something"
-			_, err = db.GetEngine(t.Context()).ID(mirrorObj.ID).Update(mirrorObj)
+			_, err := db.GetEngine(t.Context()).ID(mirrorObj.ID).Update(mirrorObj)
 			require.NoError(t, err)
 
 			lc, cleanup := test.NewLogChecker(log.DEFAULT, log.ERROR)
