@@ -81,6 +81,17 @@ test.describe('repo branch protection settings', () => {
   });
 });
 
+test('repo branch protection help texts', async ({page}) => {
+  const response = await page.goto('/user2/repo1/settings/branches/edit');
+  expect(response?.status()).toBe(200);
+
+  const names = ['dismiss_stale_approvals', 'ignore_stale_approvals', 'block_on_rejected_reviews', 'require_signed_commits', 'enable_status_check', 'enable_merge_whitelist'];
+  const inputs = page.locator(names.map((name) => `input[name="${name}"]`).join(', '));
+  await expect(inputs).toHaveCount(7);
+
+  await validate_help_gaps(inputs);
+});
+
 test.describe('repo actions secrets settings', () => {
   const secretName = dynamic_id().replaceAll('-', '_').toUpperCase();
 
