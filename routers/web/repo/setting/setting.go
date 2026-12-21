@@ -508,6 +508,11 @@ func SettingsPost(ctx *context.Context) {
 
 		form.LFS = form.LFS && setting.LFS.StartServer
 
+		// The form shows the stored endpoint without credentials.
+		if form.LFSEndpoint == pullMirror.SanitizedLFSEndpoint() {
+			form.LFSEndpoint = pullMirror.LFSEndpoint
+		}
+
 		if len(form.LFSEndpoint) > 0 {
 			ep := lfs.DetermineEndpoint("", form.LFSEndpoint)
 			if ep == nil {
