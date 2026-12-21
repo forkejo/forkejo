@@ -36,6 +36,8 @@ Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/for
 | [#15635](https://codeberg.org/forgejo/forgejo/issues/15635) **Security (low):** Public-only tokens of site admins can write to any public owner's packages  | v17.0.4-2, 2026-12-20 | Not fixed                                                                                                            |
 | [#15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error                                           | v17.0.4-2, 2026-12-20 | Not fixed                                                                                                            |
 | [#12](https://forkejo.org/forkejo/forkejo/issues/12) Searching for topics freezes the page without JIT                                                      | v17.0.4-2, 2026-12-20 | Not fixed                                                                                                            |
+| [#15557](https://codeberg.org/forgejo/forgejo/pulls/15557) Descriptions of the SSH push mirror option and the trust models overlap or touch their labels    | Next release          | Not fixed                                                                                                            |
+| [#15558](https://codeberg.org/forgejo/forgejo/pulls/15558) Some descriptions in the branch protection form are spaced differently from the rest             | Next release          | Not fixed                                                                                                            |
 
 ### Planned fixes
 
