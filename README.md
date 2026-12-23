@@ -2,12 +2,12 @@
 
 <img src="https://forkejo.org/forkejo/branding/raw/branch/main/logo.svg" alt="Forkejo logo" width="192">
 
-Forkejo is a security-focused fork of [Forgejo](https://forgejo.org/) with security vulnerabilities fixed. It adopts best practices and follows code quality and correctness.
+Forkejo is a security-focused fork of [Forgejo](https://forgejo.org/), a self-hosted Git service. It adds only security fixes, correctness fixes, basic layout fixes and code quality improvements, and doesn't change Forgejo's features or defaults.
 
 > [!IMPORTANT]
-> Following the discussion with Forgejo maintainers and the community, **there will be no more deadlines for security vulnerabilities posted by Forkejo** (and sorry for setting them in the first place!), including the critical one, disclosed on 2026-12-22. Please allow Forgejo maintainers to handle all security issues in their comfortable timeframe and follow [official Forgejo announcements](https://matrix.to/#/#forgejo-announcements:matrix.org) for advisories. For anyone wondering what was the basis for this decision, read [Forgejo Security Team: Too much work, too few people](https://codeberg.org/forgejo/discussions/issues/514). Take care and have great upcoming holidays!
+> After discussions with Forgejo's maintainers and the community, **Forkejo sets no more deadlines for security vulnerabilities** (and sorry for setting them in the first place!), including the critical one reported to Forgejo on 2026-12-22. Please let Forgejo's maintainers handle all security issues at their own pace, and follow the [official Forgejo announcements](https://matrix.to/#/#forgejo-announcements:matrix.org) for advisories. The reason for this decision: [Forgejo Security Team: Too much work, too few people](https://codeberg.org/forgejo/discussions/issues/514). Take care and have great upcoming holidays!
 
-Forkejo releases are reproducible [by Hetzner, by Vultr](https://forkejo.org/forkejo-builds/rebuild/actions), [by GitHub](https://github.com/forkejo/forkejo/actions) (with provenance attested).
+[Releases](https://forkejo.org/forkejo/forkejo/releases) are reproducible: [Hetzner, Vultr](https://forkejo.org/forkejo-builds/rebuild/actions) and [GitHub](https://github.com/forkejo/forkejo/actions) (with provenance attested) rebuild each one.
 
 ## Forkejo vs Forgejo
 
@@ -97,13 +97,13 @@ The Forgejo columns were last checked on 2026-12-22. [PATCHES.md](.forkejo/PATCH
 
 ### Infrastructure and signing
 
-|                   | Forkejo                                                                                                                | Forgejo                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Release builds    | Multiple ephemeral VMs must produce the same checksums                                                                 | [No independent rebuild documented](https://forgejo.org/docs/latest/contributor/release/)    |
-| Build environment | Images pinned by digest, no cache                                                                                      | New Debian container for every job                                                           |
-| Signing           | Offline                                                                                                                | [In CI](https://forgejo.org/docs/latest/contributor/release/), on a private Forgejo instance |
-| What is signed    | Checksums, release tags and every commit                                                                               | Binaries and source archive                                                                  |
-| Servers           | [NixOS from signed commits](https://forkejo.org/forkejo/infra), root filesystem in RAM, keys protected with biometrics | [Hetzner, Octopuce and Codeberg](https://code.forgejo.org/infrastructure/documentation)      |
+|                   | Forkejo                                                                                                              | Forgejo                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Release builds    | All builders must produce the same checksums                                                                         | [No independent rebuild documented](https://forgejo.org/docs/latest/contributor/release/)    |
+| Build environment | Images pinned by digest, no cache                                                                                    | Images by tag, new Debian container for every job                                            |
+| Signing           | On the release manager's computer, primary key offline                                                               | [In CI](https://forgejo.org/docs/latest/contributor/release/), on a private Forgejo instance |
+| What is signed    | Checksums, release tags and every commit                                                                             | Binaries and source archive                                                                  |
+| Servers           | Hetzner, [NixOS](https://forkejo.org/forkejo/infra), root filesystem in RAM, admin SSH key protected with biometrics | [Hetzner, Octopuce and Codeberg](https://code.forgejo.org/infrastructure/documentation)      |
 
 [RELEASES.md](.forkejo/RELEASES.md) describes how releases are built, signed and verified.
 
