@@ -28,9 +28,10 @@ type CheckerState struct {
 	Error             string
 }
 
-// Name returns the name of the state item for update checker
+// Name returns the name of the state item for update checker. Forgejo uses "update-checker": its result can still be in
+// the database, and recommends replacing Forkejo with the Forgejo release that it is based on.
 func (r *CheckerState) Name() string {
-	return "update-checker"
+	return "forkejo-update-checker"
 }
 
 // GiteaUpdateChecker returns error when new version of Gitea is available

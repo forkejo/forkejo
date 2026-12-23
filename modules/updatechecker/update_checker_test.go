@@ -79,7 +79,7 @@ func TestUpdateRemoteVersion(t *testing.T) {
 		state.On("Set", mock.Anything, mock.MatchedBy(func(item system.StateItem) bool {
 			cs, ok := item.(*CheckerState)
 			require.True(t, ok)
-			return cs.Name() == "update-checker" &&
+			return cs.Name() == "forkejo-update-checker" &&
 				slices.Equal(cs.SupportedVersions, []string{"16.0.3", "15.0.7"})
 		})).Return(nil)
 		defer test.MockVariableValue[system.StateStore](&system.AppState, state)()
@@ -92,7 +92,7 @@ func TestUpdateRemoteVersion(t *testing.T) {
 		state.On("Set", mock.Anything, mock.MatchedBy(func(item system.StateItem) bool {
 			cs, ok := item.(*CheckerState)
 			require.True(t, ok)
-			return cs.Name() == "update-checker" &&
+			return cs.Name() == "forkejo-update-checker" &&
 				cs.Error == "some error"
 		})).Return(nil)
 		defer test.MockVariableValue[system.StateStore](&system.AppState, state)()
