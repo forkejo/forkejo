@@ -142,7 +142,7 @@ func registerUpdateChecker() {
 			RunAtStart: false,
 			Schedule:   "@every 168h",
 		},
-		DomainEndpoint: "release.forgejo.org",
+		DomainEndpoint: "release.forkejo.org",
 	}, func(ctx context.Context, _ *user_model.User, config Config) error {
 		updateCheckerConfig := config.(*UpdateCheckerConfig)
 		return updatechecker.UpdateChecker(updateCheckerConfig.DomainEndpoint)
