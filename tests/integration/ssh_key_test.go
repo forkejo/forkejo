@@ -171,6 +171,24 @@ func TestPushDeployKeyIsNotOwner(t *testing.T) {
 						stderr := doGitPushTestRepositoryFail(t, dstPath, "origin", fmt.Sprintf("HEAD:refs/pull/%d/head", pr.Index))
 						assert.Contains(t, stderr, "Deploy keys are not allowed to push to pull requests.")
 					})
+
+					t.Run("Mirror", func(t *testing.T) {
+						pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{BaseRepoID: repo.ID})
+						mirrorPath := t.TempDir()
+						require.NoError(t, git.Clone(t.Context(), createSSHUrl(ctx.GitPath(), u).String(), mirrorPath, git.CloneRepoOptions{Mirror: true}))
+						for _, args := range [][]string{{"-d", pr.GetGitRefName()}, {"refs/heads/mirrored", "HEAD"}} {
+							_, _, err := git.NewCommand(t.Context(), "update-ref").AddArguments(git.ToTrustedCmdArgs(args)...).RunStdString(&git.RunOpts{Dir: mirrorPath})
+							require.NoError(t, err)
+						}
+
+						_, stderr, err := git.NewCommand(t.Context(), "push", "--mirror", "origin").RunStdString(&git.RunOpts{Dir: mirrorPath})
+						require.NoError(t, err)
+						assert.Contains(t, stderr, "ignored PR deletion attempt")
+						assert.True(t, git.IsBranchExist(t.Context(), repo.RepoPath(), "mirrored"))
+						commitID, refErr := git.GetFullCommitID(t.Context(), repo.RepoPath(), pr.GetGitRefName())
+						require.NoError(t, refErr)
+						assert.NotEmpty(t, commitID)
+					})
 				})
 
 				repo = unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: repo.ID})

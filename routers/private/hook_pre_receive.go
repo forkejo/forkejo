@@ -595,13 +595,6 @@ func preReceiveFor(ctx *preReceiveContext, oldCommitID, newCommitID string, refF
 }
 
 func preReceivePull(ctx *preReceiveContext, oldCommitID, newCommitID string, refFullName git.RefName) { //nolint:unparam
-	if ctx.opts.DeployKeyID != 0 {
-		ctx.JSON(http.StatusForbidden, private.Response{
-			UserMsg: "Deploy keys are not allowed to push to pull requests.",
-		})
-		return
-	}
-
 	pullIndex, _ := strconv.ParseInt(refFullName.PullName(), 10, 64)
 	if pullIndex <= 0 {
 		ctx.JSON(http.StatusForbidden, private.Response{
@@ -628,6 +621,13 @@ func preReceivePull(ctx *preReceiveContext, oldCommitID, newCommitID string, ref
 		// user has no write permission: hard-failure
 		ctx.JSON(http.StatusForbidden, private.Response{
 			UserMsg: "Pull-requests cannot be deleted via git push.",
+		})
+		return
+	}
+
+	if ctx.opts.DeployKeyID != 0 {
+		ctx.JSON(http.StatusForbidden, private.Response{
+			UserMsg: "Deploy keys are not allowed to push to pull requests.",
 		})
 		return
 	}
