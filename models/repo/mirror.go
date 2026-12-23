@@ -70,6 +70,16 @@ func (m *Mirror) GetRemoteName() string {
 	return "origin"
 }
 
+// SanitizedLFSEndpoint returns the LFS endpoint without credentials.
+func (m *Mirror) SanitizedLFSEndpoint() string {
+	u, err := url.Parse(m.LFSEndpoint)
+	if err != nil || u.User == nil {
+		return m.LFSEndpoint
+	}
+	u.User = nil
+	return u.String()
+}
+
 // ScheduleNextUpdate calculates and sets next update time.
 func (m *Mirror) ScheduleNextUpdate() {
 	if m.Interval != 0 {
