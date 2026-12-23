@@ -43,6 +43,9 @@ func AdminAddOrSetPrimaryEmailAddress(ctx context.Context, u *user_model.User, e
 		return err
 	}
 
+	// An account that awaits the confirmation of its email address has to confirm the new one
+	isActivated := u.IsActive || primary.IsActivated
+
 	primary.IsPrimary = false
 	if err := user_model.UpdateEmailAddress(ctx, primary); err != nil {
 		return err
@@ -51,7 +54,7 @@ func AdminAddOrSetPrimaryEmailAddress(ctx context.Context, u *user_model.User, e
 	// Insert new or update existing address
 	if email != nil {
 		email.IsPrimary = true
-		email.IsActivated = true
+		email.IsActivated = isActivated
 		if err := user_model.UpdateEmailAddress(ctx, email); err != nil {
 			return err
 		}
@@ -59,7 +62,7 @@ func AdminAddOrSetPrimaryEmailAddress(ctx context.Context, u *user_model.User, e
 		email = &user_model.EmailAddress{
 			UID:         u.ID,
 			Email:       emailStr,
-			IsActivated: true,
+			IsActivated: isActivated,
 			IsPrimary:   true,
 		}
 		if _, err := user_model.InsertEmailAddress(ctx, email); err != nil {
