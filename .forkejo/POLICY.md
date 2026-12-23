@@ -11,7 +11,7 @@
 ## Not accepted
 
 - New features, settings or registries.
-- Changed defaults.
+- Changed defaults, except that the update checker looks for Forkejo's releases.
 - Other changes to design, layout or wording.
 
 ## Security vulnerabilities
