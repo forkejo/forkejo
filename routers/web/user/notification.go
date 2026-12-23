@@ -87,6 +87,9 @@ func getNotifications(ctx *context.Context) {
 	if perPage < 1 {
 		perPage = 20
 	}
+	if perPage > setting.API.MaxResponseItems {
+		perPage = setting.API.MaxResponseItems
+	}
 
 	switch keyword {
 	case "read":
