@@ -2,32 +2,32 @@
 
 ## Accepted
 
-- Security fixes.
+- Security fixes, and dependency updates that fix a security issue.
 - Fixes for incorrect behavior: data loss, crashes, wrong permission checks, broken forms.
-- Basic layout fixes, labeled `layout`: elements that overlap or touch, and spacing that differs from the same element elsewhere. They reuse markup and styles that Forgejo already has, and change no wording, colors or behavior.
-- Tests.
+- Basic layout fixes, labeled `layout`: elements that overlap or touch, and spacing that differs from the same element elsewhere. They reuse Forgejo's markup and styles, and change no wording, colors or behavior.
 - Code quality changes that don't change behavior.
-- Dependency updates that fix a security issue.
+- Tests.
 
 ## Not accepted
 
-- Other changes to design, layout or wording.
 - New features, settings or registries.
-- Changed defaults.
+- Changed defaults, except that the update checker looks for Forkejo's releases.
+- Other changes to design, layout or wording.
 
 ## Security vulnerabilities
 
-- **Low severity:** filed publicly in the fork's tracker, then fixed and released like any other bug.
-- **Medium severity and higher:** reported privately to Forgejo. The fork sets no deadlines. The fixes and their details are published once upstream has fixed all of them.
-- A low-severity vulnerability whose fix or description would reveal one that is still private stays private with it.
-- Until then, public commits, issues and release notes contain nothing about a private vulnerability except when it was reported and its severity.
-- Private fixes are never committed in a clone that can push to a public repository. They are kept in a separate local repository that has no remotes and refuses to push.
+- **Low severity:** filed in the fork's public tracker, then fixed and released like any other bug.
+- **Medium severity and higher:** reported privately to Forgejo, without a deadline. The fixes and their details are published only once upstream has fixed all of them.
+- **Already published by Gitea:** fixed and released right away at any severity, with a link to Gitea's pull request or advisory.
+- A low-severity vulnerability stays private if its fix or description would reveal a private one.
+- The fork publishes only the number, severity, report date and status of vulnerabilities that are still private.
+- Private fixes are kept in a separate local repository that has no remotes and refuses to push.
 
-## Requirements for every change
+## Requirements
 
-- An issue in the fork's tracker that describes the problem.
-- A test that fails without the change, unless the change can't be tested.
+- An issue, pull request or advisory that describes the problem, in the fork's tracker, Forgejo's or Gitea's.
+- A test that fails without the change, unless it can't be tested.
 - An entry in [PATCHES.md](PATCHES.md).
 - Signed commits.
 
-A change is dropped from the fork once an equivalent change is merged upstream.
+A change is dropped once upstream merges an equivalent one.

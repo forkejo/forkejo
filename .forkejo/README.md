@@ -1,18 +1,10 @@
 # Forkejo
 
-Forkejo is a fork of [Forgejo](https://forgejo.org) that follows upstream closely and adds only security fixes, correctness fixes and code quality improvements. It doesn't change Forgejo's design, features or defaults.
+Forkejo is a security-focused fork of [Forgejo](https://forgejo.org). The [README on `main`](https://forkejo.org/forkejo/forkejo) compares the two.
 
-Goals:
+- [POLICY.md](POLICY.md): what is accepted, and how vulnerabilities are handled.
+- [BRANCHES.md](BRANCHES.md): how upstream and fixes are merged.
+- [RELEASES.md](RELEASES.md): how releases are built, signed and verified.
+- [PATCHES.md](PATCHES.md): every change the fork carries.
 
-- Merge every upstream change as soon as possible.
-- Keep the difference to upstream small, reviewed and easy to audit: for every release, `git diff v<upstream> v<upstream>-<n>` shows all of it.
-- Publish releases that are reproducible, signed, and verified by two independent builders.
-
-Documents in this directory:
-
-- [POLICY.md](POLICY.md): what is accepted into the fork.
-- [BRANCHES.md](BRANCHES.md): branches, merging upstream, and how fixes are added.
-- [RELEASES.md](RELEASES.md): versions, reproducible builds, signing and verification.
-- [PATCHES.md](PATCHES.md): every change the fork carries, with its status upstream.
-
-The rest of the repository is upstream Forgejo. Its license (GPL-3.0-or-later) applies to the fork as well.
+Everything outside this directory comes from Forgejo unless PATCHES.md lists it. The license is the same, GPL-3.0-or-later.
