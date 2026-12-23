@@ -15,6 +15,14 @@
 - New features, settings or registries.
 - Changed defaults.
 
+## Security vulnerabilities
+
+- **Low severity:** filed publicly in the fork's tracker, then fixed and released like any other bug.
+- **Medium severity and higher:** reported privately to Forgejo. The fork sets no deadlines. The fixes and their details are published once upstream has fixed all of them.
+- A low-severity vulnerability whose fix or description would reveal one that is still private stays private with it.
+- Until then, public commits, issues and release notes contain nothing about a private vulnerability except when it was reported and its severity.
+- Private fixes are never committed in a clone that can push to a public repository. They are kept in a separate local repository that has no remotes and refuses to push.
+
 ## Requirements for every change
 
 - An issue in the fork's tracker that describes the problem.
