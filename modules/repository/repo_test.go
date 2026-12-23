@@ -5,13 +5,23 @@
 package repository
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/url"
 	"os"
 	"path"
+	"strings"
 	"testing"
 
+	git_model "forgejo.org/models/git"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unittest"
 	"forgejo.org/modules/git"
+	"forgejo.org/modules/lfs"
+	"forgejo.org/modules/setting"
+	"forgejo.org/modules/storage"
+	"forgejo.org/modules/test"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -131,5 +141,60 @@ func TestSyncReleasesWithTags(t *testing.T) {
 		assert.Equal(t, "Second release \\o/\n", release.Note)
 		assert.True(t, release.IsTag)
 		assert.EqualValues(t, 1, release.NumCommits)
+	})
+}
+
+func TestStoreMissingLfsObjectsRequiresContent(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	lfsStorage, err := storage.NewLocalStorage(t.Context(), &setting.Storage{Path: t.TempDir()})
+	require.NoError(t, err)
+	defer test.MockVariableValue(&storage.LFS, lfsStorage)()
+
+	// the content store has an object that only repository 1 is linked to, repository 2 has a pointer file for it
+	const content = "LFS test content"
+	sum := sha256.Sum256([]byte(content))
+	pointer := lfs.Pointer{Oid: hex.EncodeToString(sum[:]), Size: int64(len(content))}
+	require.NoError(t, lfs.NewContentStore().Put(pointer, strings.NewReader(content)))
+	_, err = git_model.NewLFSMetaObject(t.Context(), 1, pointer)
+	require.NoError(t, err)
+
+	tmpDir := t.TempDir()
+	require.NoError(t, git.InitRepository(t.Context(), tmpDir, false, git.Sha1ObjectFormat.Name()))
+	require.NoError(t, os.WriteFile(path.Join(tmpDir, "file.bin"), []byte(pointer.StringContent()), 0o666))
+	require.NoError(t, git.AddChanges(tmpDir, true))
+	require.NoError(t, git.CommitChanges(tmpDir, git.CommitChangesOptions{Message: "Add file"}))
+	gitRepo, err := git.OpenRepository(t.Context(), tmpDir)
+	require.NoError(t, err)
+	defer gitRepo.Close()
+
+	remote := lfs.NewClient(&url.URL{Scheme: "file", Path: t.TempDir()}, nil)
+	upload := func(content string) {
+		require.NoError(t, remote.Upload(t.Context(), []lfs.Pointer{pointer}, func(lfs.Pointer, error) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(content)), nil
+		}))
+	}
+	repo2 := &repo_model.Repository{ID: 2}
+
+	t.Run("remote with other content", func(t *testing.T) {
+		upload("bad test content")
+		require.ErrorIs(t, StoreMissingLfsObjectsInRepository(t.Context(), repo2, gitRepo, remote), lfs.ErrHashMismatch)
+
+		_, err := git_model.GetLFSMetaObjectByOid(t.Context(), repo2.ID, pointer.Oid)
+		require.ErrorIs(t, err, git_model.ErrLFSObjectNotExist)
+
+		object, err := lfs.NewContentStore().Get(pointer)
+		require.NoError(t, err)
+		defer object.Close()
+		stored, err := io.ReadAll(object)
+		require.NoError(t, err)
+		assert.Equal(t, content, string(stored))
+	})
+
+	t.Run("remote with the content", func(t *testing.T) {
+		upload(content)
+		require.NoError(t, StoreMissingLfsObjectsInRepository(t.Context(), repo2, gitRepo, remote))
+
+		_, err := git_model.GetLFSMetaObjectByOid(t.Context(), repo2.ID, pointer.Oid)
+		require.NoError(t, err)
 	})
 }
