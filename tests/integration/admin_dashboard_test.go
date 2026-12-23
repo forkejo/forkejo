@@ -4,16 +4,24 @@
 package integration
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"testing"
 
+	system_model "forgejo.org/models/system"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/test"
 	"forgejo.org/modules/translation"
+	"forgejo.org/modules/updatechecker"
+	"forgejo.org/services/cron"
 	"forgejo.org/tests"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var commonEntries = []string{
@@ -96,5 +104,55 @@ func TestAdminDashboard(t *testing.T) {
 
 		page = NewHTMLParser(t, session.MakeRequest(t, NewRequest(t, "GET", url), http.StatusOK).Body)
 		assert.Contains(t, page.Find(selector).Text(), "МиБ")
+	})
+}
+
+func TestAdminDashboardUpdateNotice(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+	defer test.MockVariableValue(&setting.AppVer, "17.0.4-2")()
+
+	session := loginUser(t, "user1")
+	notice := func(t *testing.T) *goquery.Selection {
+		t.Helper()
+		page := NewHTMLParser(t, session.MakeRequest(t, NewRequest(t, "GET", "/admin"), http.StatusOK).Body)
+		return page.Find(".admin-setting-content > .flash-error")
+	}
+
+	t.Run("Stored result of Forgejo", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		require.NoError(t, system_model.SaveAppStateContent(t.Context(), "update-checker", `{"SupportedVersions":["15.0.14","17.0.4"]}`))
+		assert.Zero(t, notice(t).Length())
+	})
+
+	t.Run("Current release", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		require.NoError(t, updatechecker.UpdateRemoteVersion(t.Context(), []string{"17.0.4-2"}, nil))
+		assert.Zero(t, notice(t).Length())
+	})
+
+	for _, version := range []string{"17.0.4-10", "17.0.5-1"} {
+		t.Run("New release "+version, func(t *testing.T) {
+			defer tests.PrintCurrentTest(t)()
+
+			require.NoError(t, updatechecker.UpdateRemoteVersion(t.Context(), []string{version}, nil))
+			assert.Contains(t, notice(t).Text(), version)
+			assert.Equal(t, "https://forkejo.org/forkejo/forkejo/releases", notice(t).Find("a").AttrOr("href", ""))
+		})
+	}
+
+	// The last one, because it stores an error.
+	t.Run("Feed", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		defer test.MockVariableValue(&net.DefaultResolver, &net.Resolver{
+			PreferGo: true,
+			Dial: func(context.Context, string, string) (net.Conn, error) {
+				return nil, errors.New("no network in tests")
+			},
+		})()
+
+		cron.GetTask("update_checker").Run()
+		assert.Contains(t, notice(t).Text(), "lookup release.forkejo.org")
 	})
 }
