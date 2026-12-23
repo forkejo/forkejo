@@ -18,13 +18,14 @@
 
 - **Low severity:** filed in the fork's public tracker, then fixed and released like any other bug.
 - **Medium severity and higher:** reported privately to Forgejo, without a deadline. The fixes and their details are published only once upstream has fixed all of them.
+- **Already published by Gitea:** fixed and released right away at any severity, with a link to Gitea's pull request or advisory.
 - A low-severity vulnerability stays private if its fix or description would reveal a private one.
 - The fork publishes only the number, severity, report date and status of vulnerabilities that are still private.
 - Private fixes are kept in a separate local repository that has no remotes and refuses to push.
 
 ## Requirements
 
-- An issue in the fork's tracker that describes the problem.
+- An issue, pull request or advisory that describes the problem, in the fork's tracker, Forgejo's or Gitea's.
 - A test that fails without the change, unless it can't be tested.
 - An entry in [PATCHES.md](PATCHES.md).
 - Signed commits.
