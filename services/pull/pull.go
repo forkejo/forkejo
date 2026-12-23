@@ -391,16 +391,17 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 		return
 	}
 
-	testPatchCtx, err := getTestPatchCtx(ctx, pr, true)
+	testPatchCtx, testPatchErr := getTestPatchCtx(ctx, pr, true)
 	defer testPatchCtx.close()
-	if err != nil {
-		log.Error("testPatchCtx: %v", err)
-		return
-	}
 
-	changed, err := testPatchCtx.gitRepo.CheckIfDiffDiffers(testPatchCtx.baseRev, oldCommitID, newCommitID, testPatchCtx.env)
-	if err != nil {
+	// If the diffs cannot be compared, reviews must not keep counting for the new diff.
+	changed := true
+	if testPatchErr != nil {
+		log.Error("testPatchCtx: %v", testPatchErr)
+	} else if differs, err := testPatchCtx.gitRepo.CheckIfDiffDiffers(testPatchCtx.baseRev, oldCommitID, newCommitID, testPatchCtx.env); err != nil {
 		log.Error("CheckIfDiffDiffers: %v", err)
+	} else {
+		changed = differs
 	}
 	if changed {
 		if err := issues_model.MarkReviewsAsStale(ctx, pr.IssueID); err != nil {
@@ -419,6 +420,10 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 	}
 	if err := issues_model.MarkReviewsAsNotStale(ctx, pr.IssueID, newCommitID); err != nil {
 		log.Error("MarkReviewsAsNotStale: %v", err)
+	}
+
+	if testPatchErr != nil {
+		return
 	}
 
 	divergence, err := git.GetDivergingCommits(ctx, testPatchCtx.gitRepo.Path, testPatchCtx.baseRev, testPatchCtx.headRev, testPatchCtx.env)
