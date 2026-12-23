@@ -474,7 +474,11 @@ func SettingsPost(ctx *context.Context) {
 			return
 		}
 
-		if u.User != nil && form.MirrorPassword == "" && form.MirrorUsername == u.User.Username() {
+		// The stored password must not be sent to another address, it may have been entered by somebody else.
+		storedAddress := *u.URL
+		storedAddress.User = nil
+		if u.User != nil && form.MirrorPassword == "" && form.MirrorUsername == u.User.Username() &&
+			strings.TrimSpace(form.MirrorAddress) == storedAddress.String() {
 			form.MirrorPassword, _ = u.User.Password()
 		}
 
@@ -509,6 +513,11 @@ func SettingsPost(ctx *context.Context) {
 		}
 
 		form.LFS = form.LFS && setting.LFS.StartServer
+
+		// The form shows the stored endpoint without credentials.
+		if form.LFSEndpoint == pullMirror.SanitizedLFSEndpoint() {
+			form.LFSEndpoint = pullMirror.LFSEndpoint
+		}
 
 		if len(form.LFSEndpoint) > 0 {
 			ep := lfs.DetermineEndpoint("", form.LFSEndpoint)
