@@ -689,6 +689,24 @@ func handleUserCreated(ctx *context.Context, u *user_model.User, gothUser *goth.
 	return true
 }
 
+// checkPendingActivation returns whether the inactive user awaits the confirmation of their email address.
+// If the account was deactivated instead, it responds that the account is suspended.
+func checkPendingActivation(ctx *context.Context, user *user_model.User) bool {
+	email, err := user_model.GetEmailAddressOfUser(ctx, user.Email, user.ID)
+	if err != nil {
+		ctx.ServerError("GetEmailAddressOfUser", err)
+		return false
+	}
+
+	if email.IsActivated {
+		log.Info("Failed activation attempt for %s from %s", user.Name, ctx.RemoteAddr())
+		ctx.Data["Title"] = ctx.Tr("auth.prohibit_login")
+		ctx.HTML(http.StatusOK, "user/auth/prohibit_login")
+		return false
+	}
+	return true
+}
+
 // Activate render activate user page
 func Activate(ctx *context.Context) {
 	code := ctx.FormString("code")
@@ -697,6 +715,9 @@ func Activate(ctx *context.Context) {
 		ctx.Data["IsActivatePage"] = true
 		if ctx.Doer == nil || ctx.Doer.IsActive {
 			ctx.NotFound("invalid user", nil)
+			return
+		}
+		if !checkPendingActivation(ctx, ctx.Doer) {
 			return
 		}
 		// Resend confirmation email.
@@ -768,6 +789,9 @@ func ActivatePost(ctx *context.Context) {
 			ctx.Data["IsActivatePage"] = true
 			if ctx.Doer == nil || ctx.Doer.IsActive {
 				ctx.NotFound("invalid user", nil)
+				return
+			}
+			if !checkPendingActivation(ctx, ctx.Doer) {
 				return
 			}
 			// Change the primary email
@@ -842,6 +866,10 @@ func ActivatePost(ctx *context.Context) {
 }
 
 func handleAccountActivation(ctx *context.Context, user *user_model.User) {
+	if !user.IsActive && !checkPendingActivation(ctx, user) {
+		return
+	}
+
 	user.IsActive = true
 	user.Rands = user_model.GetUserSalt()
 	if err := user_model.UpdateUserCols(ctx, user, "is_active", "rands"); err != nil {
