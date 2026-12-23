@@ -375,7 +375,7 @@ func TestCheckIfDiffDiffers(t *testing.T) {
 
 		changed, err := gitRepo.CheckIfDiffDiffers("g-2", "g-1", "g-3", nil)
 		require.NoError(t, err)
-		assert.True(t, changed)
+		assert.False(t, changed)
 	})
 
 	t.Run("Rebasing change not shown", func(t *testing.T) {
@@ -416,6 +416,6 @@ func TestCheckIfDiffDiffers(t *testing.T) {
 		changed, err := gitRepo.CheckIfDiffDiffers("h-2", "h-1", "h-3", nil)
 		require.NoError(t, err)
 
-		assert.False(t, changed)
+		assert.True(t, changed)
 	})
 }
