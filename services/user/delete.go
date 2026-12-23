@@ -41,9 +41,7 @@ func deleteUser(ctx context.Context, u *user_model.User, purge bool) (err error)
 	if err != nil {
 		return fmt.Errorf("get all watches: %w", err)
 	}
-	if err = db.DecrByIDs(ctx, watchedRepoIDs, "num_watches", new(repo_model.Repository)); err != nil {
-		return fmt.Errorf("decrease repository num_watches: %w", err)
-	}
+	repo_model.InvalidateNumWatches(ctx, watchedRepoIDs...)
 	// ***** END: Watch *****
 
 	// ***** START: Star *****
@@ -111,7 +109,6 @@ func deleteUser(ctx context.Context, u *user_model.User, purge bool) (err error)
 		&activities_model.Action{UserID: u.ID},
 		&issues_model.IssueUser{UID: u.ID},
 		&user_model.EmailAddress{UID: u.ID},
-		&user_model.UserOpenID{UID: u.ID},
 		&issues_model.Reaction{UserID: u.ID},
 		&organization.TeamUser{UID: u.ID},
 		&organization.TeamInvite{InviterID: u.ID},

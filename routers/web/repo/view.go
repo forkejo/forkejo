@@ -257,7 +257,7 @@ func renderReadmeFile(ctx *context.Context, subfolder string, readmeFile *git.Tr
 		return
 	}
 
-	rd := charset.ToUTF8WithFallbackReader(dataRc, charset.ConvertOpts{})
+	_, rd := charset.ToUTF8WithFallbackReader(dataRc, charset.ConvertOpts{})
 
 	if markupType := markup.Type(readmeFile.Name()); markupType != "" {
 		ctx.Data["IsMarkup"] = true
@@ -476,7 +476,16 @@ func renderFile(ctx *context.Context, entry *git.TreeEntry) {
 			break
 		}
 
-		rd := charset.ToUTF8WithFallbackReader(dataRc, charset.ConvertOpts{})
+		// There are multiple functions that try to read the contents of the reader,
+		// therefore consuming it.
+		//
+		// See https://codeberg.org/forgejo/forgejo/issues/15550 for more context as
+		// to why this is implemented the way it is.
+		header, utf8Reader := charset.ToUTF8WithFallbackReader(dataRc, charset.ConvertOpts{})
+		if err != nil {
+			ctx.ServerError("ReadAll", err)
+			return
+		}
 
 		shouldRenderSource := ctx.FormString("display") == "source"
 		readmeExist := util.IsReadmeFileName(blob.Name())
@@ -488,7 +497,7 @@ func renderFile(ctx *context.Context, entry *git.TreeEntry) {
 		detected := false
 		if markupType == "" {
 			detected = true
-			markupType = markup.DetectRendererType(blob.Name(), dataRc)
+			markupType = markup.DetectRendererType(blob.Name(), header)
 		}
 		if markupType != "" {
 			ctx.Data["HasSourceRenderedToggle"] = true
@@ -513,7 +522,7 @@ func renderFile(ctx *context.Context, entry *git.TreeEntry) {
 				},
 				Metas:   metas,
 				GitRepo: ctx.Repo.GitRepo,
-			}, rd)
+			}, utf8Reader)
 			if err != nil {
 				ctx.ServerError("Render", err)
 				return
@@ -521,7 +530,7 @@ func renderFile(ctx *context.Context, entry *git.TreeEntry) {
 			// to prevent iframe load third-party url
 			ctx.Resp.Header().Add("Content-Security-Policy", "frame-src 'self'")
 		} else {
-			buf, _ := io.ReadAll(rd)
+			buf, _ := io.ReadAll(utf8Reader)
 
 			// The Open Group Base Specification: https://pubs.opengroup.org/onlinepubs/9699919799/basedefs/V1_chap03.html
 			//   empty: 0 lines; "a": 1 incomplete-line; "a\n": 1 line; "a\nb": 1 line, 1 incomplete-line;
@@ -1257,7 +1266,7 @@ func Watchers(ctx *context.Context) {
 	ctx.Data["CardsNoneMsg"] = ctx.Tr("watch.list.none")
 	ctx.Data["PageIsWatchers"] = true
 
-	RenderUserCards(ctx, ctx.Repo.Repository.NumWatches, func(opts db.ListOptions) ([]*user_model.User, error) {
+	RenderUserCards(ctx, ctx.Repo.Repository.NumWatches(ctx), func(opts db.ListOptions) ([]*user_model.User, error) {
 		return repo_model.GetRepoWatchers(ctx, ctx.Repo.Repository.ID, opts)
 	}, tplWatchers)
 }

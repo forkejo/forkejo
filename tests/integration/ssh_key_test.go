@@ -8,10 +8,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
+	asymkey_model "forgejo.org/models/asymkey"
 	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
 	git_model "forgejo.org/models/git"
@@ -20,6 +23,7 @@ import (
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/git"
+	"forgejo.org/modules/setting"
 	api "forgejo.org/modules/structs"
 	"forgejo.org/tests/forgery"
 
@@ -302,5 +306,34 @@ func testKeyOnlyOneType(t *testing.T, u *url.URL) {
 
 			t.Run("FailToClone", doGitCloneFail(sshURL))
 		})
+	})
+}
+
+func TestSSHPrincipal(t *testing.T) {
+	onApplicationRun(t, func(t *testing.T, _ *url.URL) {
+		// httpsigPrivateKey & httpsigCertificate are reused here because the CA that signed httpsigCertificate is
+		// already registered in SSH_TRUSTED_USER_CA_KEYS in the integration tests.
+		keyFile := filepath.Join(t.TempDir(), "id_rsa")
+		require.NoError(t, os.WriteFile(keyFile, []byte(httpsigPrivateKey+"\n"), 0o600))
+		require.NoError(t, os.WriteFile(keyFile+"-cert.pub", []byte(httpsigCertificate+"\n"), 0o600))
+
+		login := func() ([]byte, error) {
+			return exec.CommandContext(t.Context(), "ssh", "-T", "-F", "/dev/null",
+				"-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+				"-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+				"-i", keyFile, "-p", strconv.Itoa(setting.SSH.ListenPort), "git@"+setting.SSH.ListenHost).CombinedOutput()
+		}
+
+		// The certificate's user1 principal is not registered yet:
+		output, err := login()
+		require.Error(t, err)
+		assert.Contains(t, string(output), "Permission denied")
+
+		// After registering user1 as a principal, should be able to login:
+		_, err = asymkey_model.AddPrincipalKey(t.Context(), 1, "user1", 0)
+		require.NoError(t, err)
+		output, err = login()
+		require.NoError(t, err, string(output))
+		assert.Contains(t, string(output), "Hi there! You've successfully authenticated with the principal user1,")
 	})
 }
