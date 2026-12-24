@@ -4,26 +4,34 @@ on:
   push:
     tags: ["v*-*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to rebuild, for example v17.0.3-1
-        type: string
-        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: reproduce-${{ inputs.tag || github.ref_name }}
-  cancel-in-progress: false
+  group: reproduce-${{ github.ref_name }}
+  cancel-in-progress: true
 
 env:
-  TAG: ${{ inputs.tag || github.ref_name }}
+  TAG: ${{ github.ref_name }}
   FORGE: https://forkejo.org/forkejo/forkejo
   RELEASE_KEY: E373BB0598A01DB268E6922E65C11E531BDD74DF
+  # Succeeds only if one signature is both good and made with a key that belongs to RELEASE_KEY
+  GOOD_SIGNATURE: |
+    { print }
+    $1 != "[GNUPG:]" { next }
+    $2 == "NEWSIG" { good = "" }
+    $2 == "GOODSIG" { good = substr($3, length($3) - 15) }
+    $2 == "VALIDSIG" && $NF == key && good != "" && good == substr($3, length($3) - 15) { found = 1 }
+    END { exit !found }
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
+    if: github.ref_type == 'tag'
     strategy:
       fail-fast: false
       matrix:
@@ -44,8 +52,10 @@ jobs:
         run: |
           git check-ref-format "refs/tags/$TAG"
           git fetch --quiet --depth=1 "$FORGE.git" "+refs/tags/$TAG:refs/tags/$TAG"
+          [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA" ] || { echo "::error::$TAG on forkejo.org is not the commit $GITHUB_SHA"; exit 1; }
           gpg --batch --quiet --import .forkejo/KEYS
-          git verify-tag --raw "$TAG" 2>&1 | grep "^\[GNUPG:\] VALIDSIG .* $RELEASE_KEY\$"
+          [ "$(git for-each-ref --format='%(tag)' "refs/tags/$TAG")" = "$TAG" ] || { echo "::error::the tag object of $TAG has another name"; exit 1; }
+          git verify-tag --raw "$TAG" 2>&1 | awk -v key="$RELEASE_KEY" "$GOOD_SIGNATURE"
 
       - name: Rebuild
         env:
@@ -62,6 +72,7 @@ jobs:
 
   attest:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -94,7 +105,7 @@ jobs:
             200)
               curl -fsSL -o SHA256SUMS.asc "$FORGE/releases/download/$TAG/SHA256SUMS.asc"
               gpg --batch --quiet --import .forkejo/KEYS
-              gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | grep "^\[GNUPG:\] VALIDSIG .* $RELEASE_KEY\$"
+              gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | awk -v key="$RELEASE_KEY" "$GOOD_SIGNATURE"
               diff SHA256SUMS rebuilds/rebuild-amd64/SHA256SUMS
               result="identical to the signed release"
               ;;
