@@ -277,7 +277,11 @@ func NotificationSubscriptions(ctx *context.Context) {
 		}
 	}
 
+	// Subscriptions outlive the access to a repository
+	readable := issues_model.ReadableRepoCond(ctx.Doer)
+
 	count, err := issues_model.CountIssues(ctx, &issues_model.IssuesOptions{
+		RepoCond:     readable,
 		SubscriberID: ctx.Doer.ID,
 		IsClosed:     showClosed,
 		IsPull:       issueTypeBool,
@@ -292,6 +296,7 @@ func NotificationSubscriptions(ctx *context.Context) {
 			PageSize: setting.UI.IssuePagingNum,
 			Page:     page,
 		},
+		RepoCond:     readable,
 		SubscriberID: ctx.Doer.ID,
 		SortType:     sortType,
 		IsClosed:     showClosed,

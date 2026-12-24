@@ -13,7 +13,11 @@ import (
 
 	"forgejo.org/models/db"
 	issues_model "forgejo.org/models/issues"
+	"forgejo.org/models/organization"
+	"forgejo.org/models/perm"
+	access_model "forgejo.org/models/perm/access"
 	repo_model "forgejo.org/models/repo"
+	"forgejo.org/models/unit"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/setting"
@@ -51,6 +55,75 @@ func TestIssue_ReplaceLabels(t *testing.T) {
 	testSuccess(18, []int64{6, 7}, []int64{6, 7})
 	testSuccess(18, []int64{7, 8}, []int64{8})
 	testSuccess(18, []int64{6, 8, 7}, []int64{6, 7})
+}
+
+func TestReadableRepoCond(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	ctx := t.Context()
+
+	var issues issues_model.IssueList
+	require.NoError(t, db.GetEngine(ctx).Find(&issues))
+	var users []*user_model.User
+	require.NoError(t, db.GetEngine(ctx).Where("type = ?", user_model.UserTypeIndividual).Find(&users))
+
+	assertMatchesPermissions := func(t *testing.T) {
+		t.Helper()
+		for _, user := range users {
+			expected := []int64{}
+			for _, issue := range issues {
+				repo, err := repo_model.GetRepositoryByID(ctx, issue.RepoID)
+				if repo_model.IsErrRepoNotExist(err) {
+					continue
+				}
+				require.NoError(t, err)
+				permission, err := access_model.GetUserRepoPermission(ctx, repo, user)
+				require.NoError(t, err)
+				if permission.CanReadIssuesOrPulls(issue.IsPull) {
+					expected = append(expected, issue.ID)
+				}
+			}
+
+			opts := &issues_model.IssuesOptions{RepoCond: issues_model.ReadableRepoCond(user)}
+			actual, _, err := issues_model.IssueIDs(ctx, opts)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, expected, actual, "user %s", user.Name)
+			count, err := issues_model.CountIssues(ctx, opts)
+			require.NoError(t, err)
+			assert.EqualValues(t, len(expected), count, "user %s", user.Name)
+		}
+	}
+
+	t.Run("Fixtures", assertMatchesPermissions)
+
+	t.Run("TeamWithoutIssues", func(t *testing.T) {
+		_, err := db.GetEngine(ctx).ID(2).Cols("authorize").Update(&organization.Team{AccessMode: perm.AccessModeNone})
+		require.NoError(t, err)
+		_, err = db.GetEngine(ctx).Delete(&organization.TeamUnit{TeamID: 2, Type: unit.TypeIssues})
+		require.NoError(t, err)
+		assertMatchesPermissions(t)
+	})
+
+	t.Run("AdminTeamWithoutUnits", func(t *testing.T) {
+		_, err := db.GetEngine(ctx).ID(2).Cols("authorize").Update(&organization.Team{AccessMode: perm.AccessModeAdmin})
+		require.NoError(t, err)
+		_, err = db.GetEngine(ctx).Delete(&organization.TeamUnit{TeamID: 2})
+		require.NoError(t, err)
+		assertMatchesPermissions(t)
+	})
+
+	t.Run("GloballyDisabledUnit", func(t *testing.T) {
+		defer unit.DisabledRepoUnitsSet(unit.DisabledRepoUnitsGet())
+		for _, disabled := range [][]unit.Type{{unit.TypeIssues}, {unit.TypePullRequests}, {unit.TypeIssues, unit.TypePullRequests}} {
+			unit.DisabledRepoUnitsSet(disabled)
+			assertMatchesPermissions(t)
+		}
+	})
+
+	t.Run("DisabledUnit", func(t *testing.T) {
+		_, err := db.GetEngine(ctx).Delete(&repo_model.RepoUnit{RepoID: 1, Type: unit.TypeIssues})
+		require.NoError(t, err)
+		assertMatchesPermissions(t)
+	})
 }
 
 func Test_GetIssueIDsByRepoID(t *testing.T) {

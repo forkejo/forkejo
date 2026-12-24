@@ -386,6 +386,14 @@ func issuePullAccessibleRepoCond(repoIDstr string, userID int64, org *organizati
 	return cond
 }
 
+// ReadableRepoCond returns a condition for IssuesOptions.RepoCond that selects the issues and pull requests the user can read.
+func ReadableRepoCond(user *user_model.User) builder.Cond {
+	return builder.Or(
+		builder.Eq{"issue.is_pull": false}.And(repo_model.UnitReadableRepositoryCondition(user, unit.TypeIssues)),
+		builder.Eq{"issue.is_pull": true}.And(repo_model.UnitReadableRepositoryCondition(user, unit.TypePullRequests)),
+	)
+}
+
 func applyAssigneeCondition(sess *xorm.Session, assigneeID int64) {
 	sess.Join("INNER", "issue_assignees", "issue.id = issue_assignees.issue_id").
 		And("issue_assignees.assignee_id = ?", assigneeID)
