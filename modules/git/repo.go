@@ -70,6 +70,25 @@ func IsRepoURLAccessible(ctx context.Context, url string) bool {
 	return err == nil
 }
 
+// IsRepoURLAccessibleWithHostKeys is like IsRepoURLAccessible, but accepts only the SSH host keys in the given known_hosts
+// file and in the global one.
+func IsRepoURLAccessibleWithHostKeys(ctx context.Context, url, knownHostsPath string) bool {
+	_, _, err := NewCommand(ctx, "ls-remote", "-q", "-h").AddDynamicArguments(url, "HEAD").
+		RunStdString(&RunOpts{Env: append(os.Environ(), "GIT_SSH_COMMAND=ssh"+pinnedHostKeyOptions(knownHostsPath))})
+	return err == nil
+}
+
+// pinnedHostKeyOptions also turns off options that could accept other host keys or skip the check, in case the SSH
+// configuration of the server sets them. KnownHostsCommand stays in effect like the global known_hosts file, because
+// OpenSSH before 8.5 refuses to start with an option it doesn't know.
+func pinnedHostKeyOptions(knownHostsPath string) string {
+	return " -o StrictHostKeyChecking=yes" +
+		" -o UserKnownHostsFile=" + knownHostsPath +
+		" -o ControlPath=none" +
+		" -o VerifyHostKeyDNS=no" +
+		" -o NoHostAuthenticationForLocalhost=no"
+}
+
 // InitRepository initializes a new Git repository.
 func InitRepository(ctx context.Context, repoPath string, bare bool, objectFormatName string) error {
 	err := os.MkdirAll(repoPath, os.ModePerm)
@@ -223,6 +242,7 @@ type PushOptions struct {
 	Env                  []string
 	Timeout              time.Duration
 	PrivateKeyPath       string
+	KnownHostsPath       string // If set, only the SSH host keys in this file and in the global one are accepted
 	ProhibitHTTPRedirect bool
 }
 
@@ -243,17 +263,22 @@ func Push(ctx context.Context, repoPath string, opts PushOptions) error {
 			opts.Env = os.Environ()
 		}
 
+		// This will store new SSH host keys and verify connections to existing
+		// host keys, but it doesn't allow replacement of existing host keys. This
+		// means TOFU is used for Git over SSH pushes without pinned host keys.
+		hostKeyOptions := " -o StrictHostKeyChecking=accept-new" +
+			" -o UserKnownHostsFile=" + filepath.Join(setting.SSH.RootPath, "known_hosts")
+		if opts.KnownHostsPath != "" {
+			hostKeyOptions = pinnedHostKeyOptions(opts.KnownHostsPath)
+		}
+
 		// Use environment because it takes precedence over using -c core.sshcommand
 		// and it's possible that a system might have an existing GIT_SSH_COMMAND
 		// environment set.
 		opts.Env = append(opts.Env, "GIT_SSH_COMMAND=ssh"+
 			fmt.Sprintf(` -i %s`, opts.PrivateKeyPath)+
 			" -o IdentitiesOnly=yes"+
-			// This will store new SSH host keys and verify connections to existing
-			// host keys, but it doesn't allow replacement of existing host keys. This
-			// means TOFU is used for Git over SSH pushes.
-			" -o StrictHostKeyChecking=accept-new"+
-			" -o UserKnownHostsFile="+filepath.Join(setting.SSH.RootPath, "known_hosts"))
+			hostKeyOptions)
 	}
 
 	if opts.Force {

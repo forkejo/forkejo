@@ -22,7 +22,6 @@ import (
 	"forgejo.org/modules/lfs"
 	"forgejo.org/modules/log"
 	"forgejo.org/modules/process"
-	"forgejo.org/modules/repository"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/util"
@@ -58,12 +57,22 @@ func addPushMirrorRemote(ctx context.Context, m *repo_model.PushMirror, addr str
 		return nil
 	}
 
+	// Before the remote exists, so that it is never used without them
+	if m.HostKeys != "" {
+		if err := m.SaveHostKeys(ctx); err != nil {
+			return err
+		}
+	}
+
 	if err := addRemoteAndConfig(addr, m.Repo.RepoPath()); err != nil {
 		return err
 	}
 
 	if m.Repo.HasWiki() {
-		wikiRemoteURL := repository.WikiRemoteURL(ctx, addr)
+		wikiRemoteURL, err := pushMirrorWikiRemoteURL(ctx, m, addr)
+		if err != nil {
+			return err
+		}
 		if len(wikiRemoteURL) > 0 {
 			if err := addRemoteAndConfig(wikiRemoteURL, m.Repo.WikiPath()); err != nil {
 				return err
@@ -133,6 +142,10 @@ func RemovePushMirrorRemote(ctx context.Context, m *repo_model.PushMirror) error
 		}
 	}
 
+	if err := m.DeleteHostKeys(ctx); err != nil {
+		log.Error("DeleteHostKeys [mirror: %d]: %v", m.ID, err)
+	}
+
 	return nil
 }
 
@@ -191,6 +204,14 @@ func recheckPushPermitted(ctx context.Context, m *repo_model.PushMirror, remoteU
 
 func runPushSync(ctx context.Context, m *repo_model.PushMirror) error {
 	timeout := time.Duration(setting.Git.Timeout.Mirror) * time.Second
+
+	// Once for the repository and its wiki, so that the wiki isn't pushed without them if they are deleted meanwhile
+	knownHostsPath, removeHostKeys, err := writeHostKeys(ctx, m)
+	if err != nil {
+		log.Error("writeHostKeys [mirror: %d]: %v", m.ID, err)
+		return errors.New("unable to read the pinned host keys")
+	}
+	defer removeHostKeys()
 
 	performPush := func(repo *repo_model.Repository, isWiki bool) error {
 		path := repo.RepoPath()
@@ -283,6 +304,7 @@ func runPushSync(ctx context.Context, m *repo_model.PushMirror) error {
 			Mirror:         true,
 			Timeout:        timeout,
 			PrivateKeyPath: privateKeyPath,
+			KnownHostsPath: knownHostsPath,
 			// The remote URL passed IsPushMirrorURLAllowed, but any redirection URL may not. Prohibit redirects in
 			// order to protect against SSRF risks.
 			ProhibitHTTPRedirect: true,
@@ -294,7 +316,7 @@ func runPushSync(ctx context.Context, m *repo_model.PushMirror) error {
 		return nil
 	}
 
-	err := performPush(m.Repo, false)
+	err = performPush(m.Repo, false)
 	if err != nil {
 		return err
 	}

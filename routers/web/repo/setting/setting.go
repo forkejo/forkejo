@@ -96,6 +96,14 @@ func SettingsCtxData(ctx *context.Context) {
 		ctx.ServerError("GetPushMirrorsByRepoID", err)
 		return
 	}
+	for _, pushMirror := range pushMirrors {
+		if pushMirror.PublicKey != "" {
+			if err := pushMirror.LoadHostKeys(ctx); err != nil {
+				log.Error("LoadHostKeys [mirror: %d]: %v", pushMirror.ID, err)
+				pushMirror.HostKeysUnreadable = true
+			}
+		}
+	}
 	ctx.Data["PushMirrors"] = pushMirrors
 	ctx.Data["CanUseSSHMirroring"] = git.HasSSHExecutable
 }
@@ -614,6 +622,17 @@ func SettingsPost(ctx *context.Context) {
 			return
 		}
 
+		if form.PushMirrorHostKeys != "" {
+			if err := m.SetHostKeys(form.PushMirrorHostKeys); err != nil {
+				ctx.RenderWithErr(ctx.Tr("repo.settings.push_mirror.host_keys.invalid", err.Error()), tplSettingsOptions, &forms.RepoSettingForm{})
+				return
+			}
+			if err := m.SaveHostKeys(ctx); err != nil {
+				ctx.ServerError("SaveHostKeys", err)
+				return
+			}
+		}
+
 		m.Interval = interval
 		if err := repo_model.UpdatePushMirrorInterval(ctx, m); err != nil {
 			ctx.ServerError("UpdatePushMirrorInterval", err)
@@ -739,6 +758,12 @@ func SettingsPost(ctx *context.Context) {
 			}
 			plainPrivateKey = privateKey
 			m.PublicKey = string(publicKey)
+		}
+
+		if err := m.SetHostKeys(form.PushMirrorHostKeys); err != nil {
+			ctx.Data["Err_PushMirrorHostKeys"] = true
+			ctx.RenderWithErr(ctx.Tr("repo.settings.push_mirror.host_keys.invalid", err.Error()), tplSettingsOptions, &form)
+			return
 		}
 
 		if err := db.Insert(ctx, m); err != nil {

@@ -5,6 +5,7 @@ package convert
 
 import (
 	"context"
+	"strings"
 
 	repo_model "forgejo.org/models/repo"
 	api "forgejo.org/modules/structs"
@@ -13,6 +14,15 @@ import (
 // ToPushMirror convert from repo_model.PushMirror and remoteAddress to api.TopicResponse
 func ToPushMirror(ctx context.Context, pm *repo_model.PushMirror) (*api.PushMirror, error) {
 	repo := pm.GetRepository(ctx)
+	hostKeys := []string{}
+	if pm.PublicKey != "" {
+		if err := pm.LoadHostKeys(ctx); err != nil {
+			return nil, err
+		}
+		if pm.HostKeys != "" {
+			hostKeys = strings.Split(strings.TrimSuffix(pm.HostKeys, "\n"), "\n")
+		}
+	}
 	return &api.PushMirror{
 		RepoName:       repo.Name,
 		RemoteName:     pm.RemoteName,
@@ -24,5 +34,6 @@ func ToPushMirror(ctx context.Context, pm *repo_model.PushMirror) (*api.PushMirr
 		SyncOnCommit:   pm.SyncOnCommit,
 		PublicKey:      pm.GetPublicKey(),
 		BranchFilter:   pm.BranchFilter,
+		SSHHostKeys:    hostKeys,
 	}, nil
 }

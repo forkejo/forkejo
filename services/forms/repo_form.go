@@ -145,6 +145,7 @@ type RepoSettingForm struct {
 	PushMirrorInterval     string
 	PushMirrorUseSSH       bool
 	PushMirrorBranchFilter string `binding:"MaxSize(2048)" preprocess:"TrimSpace"`
+	PushMirrorHostKeys     string `preprocess:"TrimSpace"`
 	Private                bool
 	Template               bool
 	EnablePrune            bool

@@ -241,7 +241,7 @@
 								<td class="tw-break-anywhere">{{.RemoteAddress}}</td>
 								<td>{{ctx.Locale.Tr "mirror_settings.direction.push"}}</td>
 								<td>{{if .LastUpdateUnix}}{{DateUtils.FullTime .LastUpdateUnix}}{{else}}{{ctx.Locale.Tr "never"}}{{end}} {{if .LastError}}<div class="ui red label" data-tooltip-content="{{.LastError}}">{{ctx.Locale.Tr "error"}}</div>{{end}}</td>
-								<td>{{if not (eq (len .GetPublicKey) 0)}}<a data-clipboard-text="{{.GetPublicKey}}">{{ctx.Locale.Tr "mirror_settings.push_mirror.copy_public_key"}}</a>{{else}}{{ctx.Locale.Tr "mirror_settings.push_mirror.none_ssh"}}{{end}}</td>
+								<td>{{if not (eq (len .GetPublicKey) 0)}}<a data-clipboard-text="{{.GetPublicKey}}">{{ctx.Locale.Tr "mirror_settings.push_mirror.copy_public_key"}}</a>{{if not (or .HostKeys .HostKeysUnreadable)}} <div class="ui label" data-tooltip-content="{{ctx.Locale.Tr "repo.settings.push_mirror.host_keys.description"}}">{{ctx.Locale.Tr "repo.settings.push_mirror.host_keys.not_pinned"}}</div>{{end}}{{else}}{{ctx.Locale.Tr "mirror_settings.push_mirror.none_ssh"}}{{end}}</td>
 								<td class="right aligned">
 									<button
 										class="ui tiny button show-modal"
@@ -251,6 +251,9 @@
 										data-modal-push-mirror-edit-interval="{{.Interval}}"
 										data-modal-push-mirror-edit-address="{{.RemoteAddress}}"
 										data-modal-push-mirror-edit-branch-filter="{{.BranchFilter}}"
+										data-modal-push-mirror-edit-host-keys=""
+										data-modal-push-mirror-edit-current-host-keys="{{.HostKeys}}"
+										data-modal-push-mirror-edit-host-keys-field.class="field{{if not .PublicKey}} tw-hidden{{end}}"
 									>
 										{{svg "octicon-pencil" 14}}
 									</button>
@@ -287,7 +290,7 @@
 												<input id="push_mirror_branch_filter" name="push_mirror_branch_filter" value="{{.push_mirror_branch_filter}}" maxlength="2048">
 												<p class="help">{{ctx.Locale.Tr "repo.settings.push_mirror.branch_filter.description" (AppDocsURL "user/repo-mirror/#branch-filter") "Forgejo"}}</p>
 											</div>
-											<details class="ui optional field" {{if or .Err_PushMirrorAuth .push_mirror_username}}open{{end}}>
+											<details class="ui optional field" {{if or .Err_PushMirrorAuth .Err_PushMirrorHostKeys .push_mirror_username}}open{{end}}>
 												<summary class="tw-p-1">
 													{{ctx.Locale.Tr "repo.need_auth"}}
 												</summary>
@@ -309,6 +312,11 @@
 																<span class="help">{{ctx.Locale.Tr "repo.mirror_use_ssh.helper"}}</span>
 															</label>
 														</fieldset>
+													</div>
+													<div class="field {{if .Err_PushMirrorHostKeys}}error{{end}}">
+														<label for="push_mirror_host_keys">{{ctx.Locale.Tr "repo.settings.push_mirror.host_keys.label"}}</label>
+														<textarea id="push_mirror_host_keys" name="push_mirror_host_keys" rows="3" maxlength="8192">{{.push_mirror_host_keys}}</textarea>
+														<p class="help">{{ctx.Locale.Tr "repo.settings.push_mirror.host_keys.description"}}</p>
 													</div>
 													{{end}}
 												</div>

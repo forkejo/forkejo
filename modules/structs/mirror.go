@@ -14,6 +14,9 @@ type CreatePushMirrorOption struct {
 	SyncOnCommit   bool   `json:"sync_on_commit"`
 	UseSSH         bool   `json:"use_ssh"`
 	BranchFilter   string `json:"branch_filter"`
+	// Host keys that the remote may present, as public keys or known_hosts entries. Only with use_ssh.
+	// Without them, the first host key that is seen is trusted. Keys in the global known_hosts file of the server are always accepted.
+	SSHHostKeys []string `json:"ssh_host_keys"`
 }
 
 // PushMirror represents information of a push mirror
@@ -32,4 +35,6 @@ type PushMirror struct {
 	PublicKey      string     `json:"public_key"`
 
 	BranchFilter string `json:"branch_filter"`
+	// Pinned host keys as known_hosts entries, empty if the host key isn't pinned
+	SSHHostKeys []string `json:"ssh_host_keys"`
 }
