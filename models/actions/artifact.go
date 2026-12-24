@@ -55,7 +55,12 @@ type ActionArtifact struct {
 	ExpiredUnix        timeutil.TimeStamp `xorm:"index"` // The time when the artifact will be expired
 }
 
-func CreateArtifact(ctx context.Context, t *ActionTask, artifactName, artifactPath string, expiredDays int64) (*ActionArtifact, error) {
+// maxArtifactExpiry is 9999-01-01. Times after the year 9999 can't be represented in JSON.
+const maxArtifactExpiry timeutil.TimeStamp = 253370764800
+
+func CreateArtifact(ctx context.Context, t *ActionTask, artifactName, artifactPath string, expiredUnix timeutil.TimeStamp) (*ActionArtifact, error) {
+	expiredUnix = min(max(expiredUnix, 0), maxArtifactExpiry)
+
 	if err := t.LoadJob(ctx); err != nil {
 		return nil, err
 	}
@@ -70,7 +75,7 @@ func CreateArtifact(ctx context.Context, t *ActionTask, artifactName, artifactPa
 			OwnerID:      t.OwnerID,
 			CommitSHA:    t.CommitSHA,
 			Status:       int64(ArtifactStatusUploadPending),
-			ExpiredUnix:  timeutil.TimeStamp(time.Now().Unix() + timeutil.Day*expiredDays),
+			ExpiredUnix:  expiredUnix,
 		}
 		if _, err := db.GetEngine(ctx).Insert(artifact); err != nil {
 			return nil, err
@@ -80,9 +85,8 @@ func CreateArtifact(ctx context.Context, t *ActionTask, artifactName, artifactPa
 		return nil, err
 	}
 
-	if _, err := db.GetEngine(ctx).ID(artifact.ID).Cols("expired_unix").Update(&ActionArtifact{
-		ExpiredUnix: timeutil.TimeStamp(time.Now().Unix() + timeutil.Day*expiredDays),
-	}); err != nil {
+	artifact.ExpiredUnix = expiredUnix
+	if _, err := db.GetEngine(ctx).ID(artifact.ID).Cols("expired_unix").Update(artifact); err != nil {
 		return nil, err
 	}
 
