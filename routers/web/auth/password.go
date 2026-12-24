@@ -198,7 +198,13 @@ func ResetPasswdPost(ctx *context.Context) {
 			}
 			regenerateScratchToken = true
 		} else {
-			ok, err := twofa.ValidateAndConsumeTOTP(ctx, ctx.FormString("passcode"))
+			ok, err := twofa.ValidateAndConsumeTOTP(ctx, ctx.FormString("passcode"), auth.TOTPUseRecovery)
+			if errors.Is(err, auth.ErrTooManyTOTPAttempts) {
+				ctx.Data["IsResetForm"] = true
+				ctx.Data["Err_Passcode"] = true
+				ctx.RenderWithErr(ctx.Tr("auth.twofa_too_many_attempts"), tplResetPassword, nil)
+				return
+			}
 			if err != nil {
 				ctx.ServerError("ResetPasswdPost: ValidateAndConsumeTOTP", err)
 				return

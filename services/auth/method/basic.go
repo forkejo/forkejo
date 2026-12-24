@@ -97,7 +97,7 @@ func validateTOTP(req *http.Request, u *user_model.User) error {
 		}
 		return err
 	}
-	if ok, err := twofa.ValidateAndConsumeTOTP(req.Context(), getOtpHeader(req.Header)); err != nil {
+	if ok, err := twofa.ValidateAndConsumeTOTP(req.Context(), getOtpHeader(req.Header), auth_model.TOTPUseSignIn); err != nil {
 		return err
 	} else if !ok {
 		return util.NewInvalidArgumentErrorf("invalid provided OTP")

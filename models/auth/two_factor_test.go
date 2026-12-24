@@ -3,13 +3,19 @@
 package auth
 
 import (
+	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"forgejo.org/models/db"
 	"forgejo.org/models/unittest"
+	"forgejo.org/modules/test"
 	"forgejo.org/modules/timeutil"
+	"forgejo.org/modules/util"
 
+	mc "code.forgejo.org/go-chi/cache"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,8 +70,40 @@ func TestNewTwoFactor(t *testing.T) {
 	})
 }
 
+type totpAttemptsCache struct {
+	mc.Cache
+	mu     sync.Mutex
+	values map[string]any
+	ttl    int64
+	putErr error
+}
+
+func (c *totpAttemptsCache) Get(key string) any {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.values[key]
+}
+
+func (c *totpAttemptsCache) Put(key string, value any, ttl int64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.putErr != nil {
+		return c.putErr
+	}
+	c.values[key], c.ttl = value, ttl
+	return nil
+}
+
+func mockTOTPAttempts(t *testing.T) *totpAttemptsCache {
+	t.Helper()
+	c := &totpAttemptsCache{values: map[string]any{}}
+	t.Cleanup(test.MockVariableValue(&getTOTPAttemptsCache, func() mc.Cache { return c }))
+	return c
+}
+
 func TestValidateAndConsumeTOTP(t *testing.T) {
 	require.NoError(t, unittest.PrepareTestDatabase())
+	mockTOTPAttempts(t)
 
 	now := time.Date(2026, 12, 24, 12, 0, 10, 0, time.UTC)
 	timeutil.MockSet(now)
@@ -78,6 +116,7 @@ func TestValidateAndConsumeTOTP(t *testing.T) {
 	}
 	enroll := func(t *testing.T) (codeAt func(time.Duration) string) {
 		t.Helper()
+		mockTOTPAttempts(t)
 		_, err := db.GetEngine(t.Context()).Where("uid = ?", uid).Delete(new(TwoFactor))
 		require.NoError(t, err)
 		key, err := totp.Generate(totp.GenerateOpts{SecretSize: 40, Issuer: "forgejo-test", AccountName: "user44"})
@@ -91,7 +130,7 @@ func TestValidateAndConsumeTOTP(t *testing.T) {
 	}
 	assertTOTP := func(t *testing.T, expected bool, twoFactor *TwoFactor, passcode string) {
 		t.Helper()
-		ok, err := twoFactor.ValidateAndConsumeTOTP(t.Context(), passcode)
+		ok, err := twoFactor.ValidateAndConsumeTOTP(t.Context(), passcode, TOTPUseSignIn)
 		require.NoError(t, err)
 		assert.Equal(t, expected, ok)
 	}
@@ -156,5 +195,134 @@ func TestValidateAndConsumeTOTP(t *testing.T) {
 		require.NoError(t, UpdateTwoFactorScratchToken(t.Context(), stale))
 		assert.True(t, load(t).VerifyScratchToken(token))
 		assertTOTP(t, false, load(t), code)
+	})
+}
+
+func TestTOTPAttemptLimit(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	const uid = 44
+	key, err := totp.Generate(totp.GenerateOpts{SecretSize: 40, Issuer: "forgejo-test", AccountName: "user44"})
+	require.NoError(t, err)
+	now := time.Date(2026, 12, 24, 12, 0, 10, 0, time.UTC)
+	timeutil.MockSet(now)
+	defer timeutil.MockUnset()
+	code, err := totp.GenerateCode(key.Secret(), now)
+	require.NoError(t, err)
+	nextCode, err := totp.GenerateCode(key.Secret(), now.Add(30*time.Second))
+	require.NoError(t, err)
+
+	setup := func(t *testing.T) (*totpAttemptsCache, func(passcode string, use TOTPUse) (bool, error)) {
+		_, err := db.GetEngine(t.Context()).Where("uid = ?", uid).Delete(new(TwoFactor))
+		require.NoError(t, err)
+		require.NoError(t, NewTwoFactor(t.Context(), &TwoFactor{UID: uid}, key.Secret()))
+		return mockTOTPAttempts(t), func(passcode string, use TOTPUse) (bool, error) {
+			return unittest.AssertExistsAndLoadBean(t, &TwoFactor{UID: uid}).ValidateAndConsumeTOTP(t.Context(), passcode, use)
+		}
+	}
+	const wrong = "0000000"
+	assertResult := func(t *testing.T, expected bool) func(bool, error) {
+		t.Helper()
+		return func(ok bool, err error) {
+			t.Helper()
+			require.NoError(t, err)
+			assert.Equal(t, expected, ok)
+		}
+	}
+	assertLimited := func(t *testing.T) func(bool, error) {
+		t.Helper()
+		return func(ok bool, err error) {
+			t.Helper()
+			require.ErrorIs(t, err, ErrTooManyTOTPAttempts)
+			require.ErrorIs(t, err, util.ErrInvalidArgument)
+			assert.False(t, ok)
+		}
+	}
+
+	t.Run("Concurrent", func(t *testing.T) {
+		attempts, validate := setup(t)
+		twoFactor := unittest.AssertExistsAndLoadBean(t, &TwoFactor{UID: uid})
+		var refused, limited atomic.Int32
+		var wg sync.WaitGroup
+		for range 20 {
+			wg.Go(func() {
+				ok, err := twoFactor.ValidateAndConsumeTOTP(t.Context(), wrong, TOTPUseSignIn)
+				assert.False(t, ok)
+				if errors.Is(err, ErrTooManyTOTPAttempts) {
+					limited.Add(1)
+				} else if assert.NoError(t, err) {
+					refused.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		assert.EqualValues(t, 5, refused.Load())
+		assert.EqualValues(t, 15, limited.Load())
+		assert.EqualValues(t, 15*60, attempts.ttl)
+
+		assertLimited(t)(validate(code, TOTPUseSignIn))
+		clear(attempts.values)
+		assertResult(t, true)(validate(code, TOTPUseSignIn))
+	})
+
+	t.Run("CorrectCodeDoesNotReset", func(t *testing.T) {
+		_, validate := setup(t)
+		for range 4 {
+			assertResult(t, false)(validate(wrong, TOTPUseSignIn))
+		}
+		assertResult(t, true)(validate(code, TOTPUseSignIn))
+		assertResult(t, false)(validate(wrong, TOTPUseSignIn))
+		assertLimited(t)(validate(nextCode, TOTPUseSignIn))
+	})
+
+	t.Run("CorrectCodeKeepsExpiry", func(t *testing.T) {
+		attempts, validate := setup(t)
+		defer timeutil.MockSet(now)
+		assertResult(t, false)(validate(wrong, TOTPUseSignIn))
+		assert.EqualValues(t, 900, attempts.ttl)
+
+		later := now.Add(10 * time.Minute)
+		timeutil.MockSet(later)
+		code, err := totp.GenerateCode(key.Secret(), later)
+		require.NoError(t, err)
+		assertResult(t, true)(validate(code, TOTPUseSignIn))
+		assert.EqualValues(t, 300, attempts.ttl)
+		assertResult(t, false)(validate(code, TOTPUseSignIn))
+		assert.EqualValues(t, 300, attempts.ttl)
+		assertResult(t, false)(validate(wrong, TOTPUseSignIn))
+		assert.EqualValues(t, 900, attempts.ttl)
+	})
+
+	t.Run("NotCounted", func(t *testing.T) {
+		_, validate := setup(t)
+		assertResult(t, true)(validate(code, TOTPUseSignIn))
+		for range 10 {
+			assertResult(t, false)(validate(code, TOTPUseSignIn))
+			assertResult(t, false)(validate("", TOTPUseSignIn))
+		}
+		assertResult(t, true)(validate(nextCode, TOTPUseSignIn))
+	})
+
+	t.Run("SeparateRecovery", func(t *testing.T) {
+		for limited, other := range map[TOTPUse]TOTPUse{TOTPUseSignIn: TOTPUseRecovery, TOTPUseRecovery: TOTPUseSignIn} {
+			_, validate := setup(t)
+			for range 5 {
+				assertResult(t, false)(validate(wrong, limited))
+			}
+			assertLimited(t)(validate(code, limited))
+			assertResult(t, true)(validate(code, other))
+		}
+	})
+
+	t.Run("CacheUnavailable", func(t *testing.T) {
+		attempts, validate := setup(t)
+		attempts.putErr = errors.New("cache unavailable")
+		for _, passcode := range []string{wrong, code} {
+			ok, err := validate(passcode, TOTPUseSignIn)
+			require.ErrorContains(t, err, "cache unavailable")
+			require.NotErrorIs(t, err, util.ErrInvalidArgument)
+			assert.False(t, ok)
+		}
+		assert.Empty(t, unittest.AssertExistsAndLoadBean(t, &TwoFactor{UID: uid}).LastUsedPasscode)
 	})
 }

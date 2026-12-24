@@ -13,7 +13,10 @@ import (
 	"strings"
 
 	"forgejo.org/models/db"
+	"forgejo.org/modules/cache"
 	"forgejo.org/modules/keying"
+	"forgejo.org/modules/log"
+	"forgejo.org/modules/sync"
 	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/util"
 
@@ -45,6 +48,27 @@ func (err ErrTwoFactorNotEnrolled) Error() string {
 func (err ErrTwoFactorNotEnrolled) Unwrap() error {
 	return util.ErrNotExist
 }
+
+// ErrTooManyTOTPAttempts is returned for every passcode after too many wrong ones.
+var ErrTooManyTOTPAttempts = util.NewInvalidArgumentErrorf("too many failed OTP attempts, try again later")
+
+const (
+	totpMaxAttempts = 5
+	totpAttemptsTTL = 15 * 60 // seconds
+)
+
+// TOTPUse separates the attempts, so that someone who knows the password can't block the account recovery.
+type TOTPUse string
+
+const (
+	TOTPUseSignIn   TOTPUse = "sign_in"
+	TOTPUseRecovery TOTPUse = "recovery"
+)
+
+var (
+	totpAttemptsMutexMap sync.MutexMap
+	getTOTPAttemptsCache = cache.GetCache
+)
 
 // TwoFactor represents a two-factor authentication token.
 type TwoFactor struct {
@@ -103,19 +127,57 @@ func totpTimeStep(passcode, secret string, now timeutil.TimeStamp) (uint64, bool
 	return 0, false
 }
 
+func storeTOTPAttempts(key string, attempts int, expires timeutil.TimeStamp) error {
+	ttl := max(1, int64(expires-timeutil.TimeStampNow())) // 0 never expires
+	if err := getTOTPAttemptsCache().Put(key, fmt.Sprintf("%d %d", attempts, expires), ttl); err != nil {
+		// Not wrapped, because ServerError doesn't respond to network errors.
+		return fmt.Errorf("unable to store the TOTP attempts: %v", err)
+	}
+	return nil
+}
+
 // ValidateAndConsumeTOTP returns whether passcode is valid and marks it as used.
 // It refuses the last used passcode and all older ones (RFC 6238, section 5.2).
-func (t *TwoFactor) ValidateAndConsumeTOTP(ctx context.Context, passcode string) (bool, error) {
+// After too many wrong passcodes it returns ErrTooManyTOTPAttempts for a while.
+func (t *TwoFactor) ValidateAndConsumeTOTP(ctx context.Context, passcode string, use TOTPUse) (bool, error) {
 	secret, err := keying.TOTP.Decrypt(t.Secret, keying.ColumnAndID("secret", t.ID))
 	if err != nil {
 		return false, err
 	}
 	passcode = strings.TrimSpace(passcode)
+	if passcode == "" {
+		// Clients that only send a password must not use up the attempts.
+		return false, nil
+	}
 
+	attemptsKey := fmt.Sprintf("twofa_attempts_%s_%d", use, t.UID)
+	defer totpAttemptsMutexMap.Lock(attemptsKey)()
+
+	var attempts int
+	var expires timeutil.TimeStamp
+	cached, _ := getTOTPAttemptsCache().Get(attemptsKey).(string)
+	_, _ = fmt.Sscanf(cached, "%d %d", &attempts, &expires)
+	if attempts >= totpMaxAttempts {
+		return false, ErrTooManyTOTPAttempts
+	}
+	// Counted before the check, so that nobody can guess while the cache is unavailable.
 	now := timeutil.TimeStampNow()
+	if err := storeTOTPAttempts(attemptsKey, attempts+1, now.Add(totpAttemptsTTL)); err != nil {
+		return false, err
+	}
+
 	step, ok := totpTimeStep(passcode, string(secret), now)
 	if !ok {
+		if attempts+1 == totpMaxAttempts {
+			log.Warn("Too many wrong TOTP passcodes for user %d (%s)", t.UID, use)
+		}
 		return false, nil
+	}
+	if attempts == 0 {
+		expires = now.Add(totpAttemptsTTL)
+	}
+	if err := storeTOTPAttempts(attemptsKey, attempts, expires); err != nil {
+		return false, err
 	}
 	if lastStep, ok := totpTimeStep(t.LastUsedPasscode, string(secret), now); ok && step <= lastStep {
 		return false, nil
