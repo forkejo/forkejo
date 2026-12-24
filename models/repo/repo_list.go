@@ -298,6 +298,14 @@ func userOrgTeamUnitRepoCond(idStr string, userID int64, unitType unit.Type) bui
 	return builder.In(idStr, userOrgTeamUnitRepoBuilder(userID, unitType))
 }
 
+// userAdminTeamRepoCond selects repos that the given user has access to through a team with administrator access, which includes all units.
+func userAdminTeamRepoCond(idStr string, userID int64) builder.Cond {
+	return builder.In(idStr, userOrgTeamRepoBuilder(userID).
+		Join("INNER", "team", "`team`.id = `team_repo`.team_id").
+		And(builder.Gte{"`team`.authorize": int(perm.AccessModeAdmin)}),
+	)
+}
+
 // UserOrgUnitRepoCond selects repos that the given user has access to through org and the special unit
 func UserOrgUnitRepoCond(idStr string, userID, orgID int64, unitType unit.Type) builder.Cond {
 	return builder.In(idStr,
@@ -663,6 +671,25 @@ func AccessibleRepositoryCondition(user *user_model.User, unitType unit.Type) bu
 	}
 
 	return cond
+}
+
+// UnitReadableRepositoryCondition selects the repositories in which the user can read the unit,
+// like access_model.GetUserRepoPermission decides for a single repository.
+func UnitReadableRepositoryCondition(user *user_model.User, unitType unit.Type) builder.Cond {
+	if unitType.UnitGlobalDisabled() {
+		return builder.Expr("1 = 0")
+	}
+
+	unitEnabled := builder.In("`repository`.id", builder.Select("repo_id").From("repo_unit").Where(builder.Eq{"`repo_unit`.`type`": unitType}))
+	if user != nil && user.IsAdmin {
+		return unitEnabled
+	}
+
+	accessible := AccessibleRepositoryCondition(user, unitType)
+	if user != nil {
+		accessible = accessible.Or(userAdminTeamRepoCond("`repository`.id", user.ID))
+	}
+	return unitEnabled.And(accessible)
 }
 
 // SearchRepositoryByName takes keyword and part of repository name to search,
