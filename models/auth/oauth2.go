@@ -14,9 +14,11 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"time"
 
 	"forgejo.org/models/db"
 	"forgejo.org/modules/container"
+	"forgejo.org/modules/log"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/util"
@@ -387,6 +389,9 @@ func DeleteOAuth2Application(ctx context.Context, id, userid int64) error {
 
 //////////////////////////////////////////////////////
 
+// RFC 6749, section 4.1.2, recommends at most 10 minutes
+const oauth2AuthorizationCodeValidity = 10 * time.Minute
+
 // OAuth2AuthorizationCode is a code to obtain an access token in combination with the client secret once. It has a limited lifetime.
 type OAuth2AuthorizationCode struct {
 	ID                  int64        `xorm:"pk autoincr"`
@@ -402,6 +407,11 @@ type OAuth2AuthorizationCode struct {
 // TableName sets the table name to `oauth2_authorization_code`
 func (code *OAuth2AuthorizationCode) TableName() string {
 	return "oauth2_authorization_code"
+}
+
+// IsExpired returns whether the code can't be exchanged anymore. Codes from versions that didn't set an expiry are expired.
+func (code *OAuth2AuthorizationCode) IsExpired() bool {
+	return code.ValidUntil <= timeutil.TimeStampNow()
 }
 
 // GenerateRedirectURI generates a redirect URI for a successful authorization request. State will be used if not empty.
@@ -508,11 +518,26 @@ func (grant *OAuth2Grant) GenerateNewAuthorizationCode(ctx context.Context, redi
 		Code:                codeSecret,
 		CodeChallenge:       codeChallenge,
 		CodeChallengeMethod: codeChallengeMethod,
+		ValidUntil:          timeutil.TimeStampNow().AddDuration(oauth2AuthorizationCodeValidity),
 	}
 	if err := db.Insert(ctx, code); err != nil {
 		return nil, err
 	}
+	if err := deleteExpiredOAuth2AuthorizationCodes(ctx); err != nil {
+		log.Error("deleteExpiredOAuth2AuthorizationCodes: %v", err)
+	}
 	return code, nil
+}
+
+func deleteExpiredOAuth2AuthorizationCodes(ctx context.Context) error {
+	ids := make([]int64, 0, db.DefaultMaxInSize)
+	if err := db.GetEngine(ctx).Table(new(OAuth2AuthorizationCode)).Cols("id").
+		Where("valid_until <= ?", timeutil.TimeStampNow()).
+		Limit(db.DefaultMaxInSize).
+		Find(&ids); err != nil {
+		return err
+	}
+	return db.DeleteByIDs[OAuth2AuthorizationCode](ctx, ids...)
 }
 
 // IncreaseCounter increases the counter and updates the grant
