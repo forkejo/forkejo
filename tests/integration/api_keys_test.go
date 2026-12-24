@@ -115,6 +115,58 @@ func TestCreateReadWriteDeployKey(t *testing.T) {
 	})
 }
 
+func TestGetUserKeyOfOthers(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	userKey, err := asymkey_model.AddPublicKey(t.Context(), 2, "laptop", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINY3kFZdS+ENklzol2lGZKCY3MTR33xsP1OF980dJVjh", 0)
+	require.NoError(t, err)
+	deployKey, err := asymkey_model.AddDeployKey(t.Context(), 2, "production-server", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE9yqUi8DNd7j5TtuAc1RkFtPBEtX2wo7B5A3pr0IyYb", true)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name         string
+		login        string
+		scopes       []auth_model.AccessTokenScope
+		getUserKey   bool
+		getDeployKey bool
+	}{
+		{"Owner", "user2", []auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadUser}, true, false},
+		{"OtherUser", "user4", []auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadUser}, false, false},
+		{"SiteAdmin", "user1", []auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadUser}, true, true},
+		{"SiteAdminPublicOnly", "user1", []auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadUser, auth_model.AccessTokenScopePublicOnly}, false, false},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			token := getTokenForLoggedInUser(t, loginUser(t, testCase.login), testCase.scopes...)
+
+			for _, key := range []struct {
+				id          int64
+				fingerprint string
+				visible     bool
+			}{
+				{userKey.ID, userKey.Fingerprint, testCase.getUserKey},
+				{deployKey.KeyID, deployKey.Fingerprint, testCase.getDeployKey},
+			} {
+				expectedStatus := http.StatusNotFound
+				if key.visible {
+					expectedStatus = http.StatusOK
+				}
+				MakeRequest(t, NewRequestf(t, "GET", "/api/v1/user/keys/%d", key.id).AddTokenAuth(token), expectedStatus)
+
+				resp := MakeRequest(t, NewRequestf(t, "GET", "/api/v1/user/keys?fingerprint=%s", url.QueryEscape(key.fingerprint)).AddTokenAuth(token), http.StatusOK)
+				var found []api.PublicKey
+				DecodeJSON(t, resp, &found)
+				if key.visible {
+					require.Len(t, found, 1)
+					assert.Equal(t, key.id, found[0].ID)
+				} else {
+					assert.Empty(t, found)
+				}
+			}
+		})
+	}
+}
+
 func TestCreateUserKey(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 	user := unittest.AssertExistsAndLoadBean(t, &user_model.User{Name: "user1"})
@@ -196,15 +248,13 @@ func TestCreateUserKey(t *testing.T) {
 		session2 := loginUser(t, "user2")
 		token2 := getTokenForLoggedInUser(t, session2, auth_model.AccessTokenScopeWriteUser)
 
-		// Should find key even though not ours, but we shouldn't know whose it is
+		// Fail when searching our own keys for a key of another user
 		req = NewRequest(t, "GET", fmt.Sprintf("/api/v1/user/keys?fingerprint=%s", newPublicKey.Fingerprint)).
 			AddTokenAuth(token2)
 		resp = MakeRequest(t, req, http.StatusOK)
 
 		DecodeJSON(t, resp, &fingerprintPublicKeys)
-		assert.Equal(t, newPublicKey.Fingerprint, fingerprintPublicKeys[0].Fingerprint)
-		assert.Equal(t, newPublicKey.ID, fingerprintPublicKeys[0].ID)
-		assert.Nil(t, fingerprintPublicKeys[0].Owner)
+		assert.Empty(t, fingerprintPublicKeys)
 
 		// Should find key even though not ours, but we shouldn't know whose it is
 		req = NewRequest(t, "GET", fmt.Sprintf("/api/v1/users/%s/keys?fingerprint=%s", user.Name, newPublicKey.Fingerprint)).
