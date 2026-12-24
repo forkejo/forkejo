@@ -36,13 +36,16 @@ Limits:
 
 ## Verification
 
-A release is published only when these builds produce identical `SHA256SUMS`:
+A release is signed and published only when these builds produce identical `SHA256SUMS`:
 
 1. The release manager's own build.
 2. One machine each at Hetzner and Vultr, rented for the job and started by [forkejo-builds/rebuild](https://forkejo.org/forkejo-builds/rebuild). That account owns nothing else, so neither the machines nor the service that rents them can change the fork or its releases.
-3. GitHub Actions on the [GitHub mirror](https://github.com/forkejo/forkejo), on amd64 and arm64 runners. The build starts when the release tag is pushed to the mirror. Only builds of a release tag are attested.
 
-`.forkejo/release.sh` compares these builds. The release notes link to the runs at Hetzner, Vultr and GitHub. Two releases were published without all of these builds:
+`.forkejo/release.sh` compares these builds. The release notes link to the runs at Hetzner and Vultr.
+
+GitHub Actions is an independent check on top. On the [GitHub mirror](https://github.com/forkejo/forkejo), it rebuilds every release tag on amd64 and arm64 runners, attests the files it built, and compares them with the signed release after it is published. [Its runs](https://github.com/forkejo/forkejo/actions/workflows/reproduce.yml) are public and fail if the files differ. Releases don't wait for GitHub, so it can't hold up a security update.
+
+Up to v17.0.5-1, a release also needed GitHub's build. Those runs finished before the release was published, so they don't compare the two, but `gh attestation verify` does. Two releases were published without all of the builds needed at the time:
 
 - v17.0.3-1 was published after the release manager's own builds only. The other builders had matched it by 2026-12-16.
 - The release manager's arm-6 build of v17.0.4-2 ran out of disk space. The published arm-6 files come from GitHub Actions, and Hetzner and Vultr matched them.
@@ -57,4 +60,4 @@ gh attestation verify forgejo-17.0.4-2-linux-amd64.xz --repo forkejo/forkejo
 
 - Release tags and `SHA256SUMS` are signed with the release key `E373 BB05 98A0 1DB2 68E6  922E 65C1 1E53 1BDD 74DF` (`Forkejo Releases <releases@forkejo.org>`), in [KEYS](KEYS) and on keys.openpgp.org.
 - The release key is separate from personal commit keys. Its primary key is kept offline in two encrypted backups, and releases are signed with a subkey.
-- Signing happens on the release manager's computer, never in CI. `.forkejo/release.sh <tag> <own build>` signs `SHA256SUMS` only if all builds match.
+- Signing happens on the release manager's computer, never in CI. `.forkejo/release.sh <tag> <own build>` signs `SHA256SUMS` only if the release manager's own build, Hetzner and Vultr match.

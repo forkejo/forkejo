@@ -11,7 +11,7 @@ usage() {
 	cat >&2 <<EOT
 usage: $0 <tag> <own build> [output directory]
 
-Signs the checksums of <tag> if your own build, Hetzner, Vultr and GitHub Actions built the same files.
+Signs the checksums of <tag> if your own build, Hetzner and Vultr built the same files.
 
 <own build> is the output directory of reproduce.sh. The files to upload and the end of the
 release notes are written to the output directory (default: dist/release/<tag>).
@@ -48,7 +48,7 @@ built_from_tag() {
 }
 
 [ $# -ge 2 ] && [ $# -le 3 ] || usage
-for tool in curl gh git gpg jq unzip; do
+for tool in curl git gpg jq unzip; do
 	command -v "$tool" >/dev/null 2>&1 || fail "$tool is not installed"
 done
 
@@ -76,10 +76,8 @@ object=$(git -C "$repo" rev-parse --verify --quiet "refs/tags/$tag") || fail "th
 commit=$(git -C "$repo" rev-parse "refs/tags/$tag^{commit}")
 [ "$(git -C "$repo" for-each-ref --format='%(tag)' "refs/tags/$tag")" = "$tag" ] || fail "the tag object of $tag has another name"
 GNUPGHOME=$work/gnupg git -C "$repo" verify-tag --raw "refs/tags/$tag" 2>&1 | good_signature || fail "$tag has no good signature of the release key"
-for remote in "$forge.git" "https://github.com/$mirror.git"; do
-	published=$(git ls-remote "$remote" "refs/tags/$tag" | cut -f1)
-	[ "$published" = "$object" ] || fail "$remote has ${published:-no tag} instead of $object"
-done
+published=$(git ls-remote "$forge.git" "refs/tags/$tag" | cut -f1)
+[ "$published" = "$object" ] || fail "$forge has ${published:-no tag} instead of $object"
 
 for platform in amd64 arm-6 arm64; do
 	printf '%s\n' "forgejo-$version-linux-$platform" "forgejo-$version-linux-$platform.xz"
@@ -119,26 +117,37 @@ for provider in hetzner vultr; do
 	diff "$files/SHA256SUMS" "$work/$provider.sums" || fail "$provider built other files"
 done
 
-pids=()
-while read -r file; do
-	gh attestation verify "$files/$file" --repo "$mirror" --format json \
-		--signer-workflow "$mirror/.github/workflows/reproduce.yml" --deny-self-hosted-runners \
-		--source-ref "refs/tags/$tag" --source-digest "$commit" > "$work/$file.json" &
-	pids+=($!)
-done < "$work/files"
-for pid in "${pids[@]}"; do
-	wait "$pid" || fail "GitHub Actions has not attested all files of $tag"
-done
-digest=$(sed -n "s/  forgejo-$version-linux-amd64\$//p" "$files/SHA256SUMS")
-attestation=$(gh api "repos/$mirror/attestations/sha256:$digest" | jq --slurpfile verified "$work/forgejo-$version-linux-amd64.json" '
-	[$verified[0][].verificationResult.signature.certificate.runInvocationURI] as $runs
-	| [.attestations[]
-		| {id: (.bundle_url | capture("/(?<id>[0-9]+)[.]json").id),
-			run: (.bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate.runDetails.metadata.invocationId)}
-		| select(.run | IN($runs[]))][0] // empty')
-[ -n "$attestation" ] || fail "can't find the number of GitHub's attestation"
-attestation_url=https://github.com/$mirror/attestations/$(jq -r .id <<<"$attestation")
-github_url=$(jq -r '.run | sub("/attempts/[0-9]+$"; "")' <<<"$attestation")
+# GitHub builds and attests every release tag on its own. Its result is shown, but signing never depends on it.
+# Prints the HTTP status, the answer is in github.json.
+github() {
+	curl -s --max-time 20 -o "$work/github.json" -w '%{http_code}' "https://api.github.com/repos/$mirror/$1" || true
+}
+attested=0 missing=0
+while read -r digest _; do
+	case $(github "attestations/sha256:$digest") in
+		200) jq -e '.attestations | length > 0' "$work/github.json" >/dev/null 2>&1 && attested=$((attested + 1)) ;;
+		404) missing=$((missing + 1)) ;;
+	esac
+done < "$files/SHA256SUMS"
+run='' result=''
+if [ "$(github "actions/workflows/reproduce.yml/runs?event=push&head_sha=$commit")" = 200 ]; then
+	run=$(jq -r --arg tag "$tag" '[.workflow_runs[] | select(.head_branch == $tag)] | max_by(.id) | .id // empty' "$work/github.json" 2>/dev/null) || run=''
+fi
+if [ -n "$run" ] && [ "$(github "actions/runs/$run/jobs")" = 200 ]; then
+	# The compare job waits until the release is published
+	result=$(jq -r '[.jobs[] | select(.name != "compare")]
+		| if any(.conclusion != null and .conclusion != "success") then "failure" else (.[] | select(.name == "attest") | .conclusion // empty) end' "$work/github.json" 2>/dev/null) || result=''
+fi
+run_url=https://github.com/$mirror/actions/runs/$run
+if [ "$attested" = 6 ]; then
+	echo "GitHub Actions attested the same files" >&2
+elif [ "$result" = success ] && [ "$missing" -gt 0 ]; then
+	echo "WARNING: GitHub Actions built other files, compare them before you publish: $run_url" >&2
+elif [ "$result" = failure ]; then
+	echo "WARNING: GitHub's build failed: $run_url" >&2
+else
+	echo "found no result of GitHub Actions (still building, not started or not reachable), signing doesn't need it" >&2
+fi
 
 upload=$work/upload
 mkdir "$upload"
@@ -147,7 +156,7 @@ mv "$files"/*.xz "$upload/"
 cp "$files/buildinfo.txt" "$upload/buildinfo-own.txt"
 cp "$work/hetzner.txt" "$upload/buildinfo-hetzner.txt"
 
-echo "your build, Hetzner, Vultr and GitHub Actions built the same files, signing SHA256SUMS" >&2
+echo "your build, Hetzner and Vultr built the same files, signing SHA256SUMS" >&2
 gpg --local-user "$key" --armor --detach-sign --output "$upload/SHA256SUMS.asc" "$upload/SHA256SUMS" || fail "nothing was signed, run the same command again"
 GNUPGHOME=$work/gnupg gpg --batch --status-fd 1 --verify "$upload/SHA256SUMS.asc" "$upload/SHA256SUMS" 2>/dev/null |
 	good_signature || fail "the new signature is not a good signature of the release key"
@@ -171,6 +180,6 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 </details>
 
-> All builds were independently [reproduced]($forge/src/branch/main/.forkejo/RELEASES.md#reproducible-builds) by: [Hetzner](${job_urls[0]}), [Vultr](${job_urls[1]}), [GitHub Actions]($github_url) ([provenance attestation]($attestation_url)).
+> All builds were independently [reproduced]($forge/src/branch/main/.forkejo/RELEASES.md#reproducible-builds) by: [Hetzner](${job_urls[0]}), [Vultr](${job_urls[1]}). [GitHub Actions](https://github.com/$mirror/actions/workflows/reproduce.yml?query=branch%3A$tag) also rebuilds every release on its own, its run shows the result.
 EOT
 echo "upload the files in $out/upload and end the release notes with $out/notes.md" >&2
