@@ -198,22 +198,15 @@ func ResetPasswdPost(ctx *context.Context) {
 			}
 			regenerateScratchToken = true
 		} else {
-			passcode := ctx.FormString("passcode")
-			ok, err := twofa.ValidateTOTP(passcode)
+			ok, err := twofa.ValidateAndConsumeTOTP(ctx, ctx.FormString("passcode"))
 			if err != nil {
-				ctx.Error(http.StatusInternalServerError, "ValidateTOTP", err.Error())
+				ctx.ServerError("ResetPasswdPost: ValidateAndConsumeTOTP", err)
 				return
 			}
-			if !ok || twofa.LastUsedPasscode == passcode {
+			if !ok {
 				ctx.Data["IsResetForm"] = true
 				ctx.Data["Err_Passcode"] = true
 				ctx.RenderWithErr(ctx.Tr("auth.twofa_passcode_incorrect"), tplResetPassword, nil)
-				return
-			}
-
-			twofa.LastUsedPasscode = passcode
-			if err = auth.UpdateTwoFactor(ctx, twofa); err != nil {
-				ctx.ServerError("ResetPasswdPost: UpdateTwoFactor", err)
 				return
 			}
 		}
@@ -248,7 +241,7 @@ func ResetPasswdPost(ctx *context.Context) {
 	if regenerateScratchToken {
 		// Invalidate the scratch token.
 		twofa.GenerateScratchToken()
-		if err := auth.UpdateTwoFactor(ctx, twofa); err != nil {
+		if err := auth.UpdateTwoFactorScratchToken(ctx, twofa); err != nil {
 			ctx.ServerError("UserSignIn", err)
 			return
 		}

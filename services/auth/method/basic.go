@@ -69,8 +69,10 @@ func (b *Basic) Verify(req *http.Request, w http.ResponseWriter, _ auth.SessionS
 	}
 
 	if skipper, ok := source.Cfg.(auth.LocalTwoFASkipper); !ok || !skipper.IsSkipLocalTwoFA() {
-		if err := validateTOTP(req, u); err != nil {
+		if err := validateTOTP(req, u); errors.Is(err, util.ErrInvalidArgument) {
 			return &auth.AuthenticationAttemptedIncorrectCredential{Error: err}
+		} else if err != nil {
+			return &auth.AuthenticationError{Error: fmt.Errorf("basic auth validateTOTP: %v", err)}
 		}
 	}
 
@@ -95,7 +97,7 @@ func validateTOTP(req *http.Request, u *user_model.User) error {
 		}
 		return err
 	}
-	if ok, err := twofa.ValidateTOTP(getOtpHeader(req.Header)); err != nil {
+	if ok, err := twofa.ValidateAndConsumeTOTP(req.Context(), getOtpHeader(req.Header)); err != nil {
 		return err
 	} else if !ok {
 		return util.NewInvalidArgumentErrorf("invalid provided OTP")

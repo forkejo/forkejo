@@ -419,7 +419,7 @@ func loginUserWithTOTP(t testing.TB, user *user_model.User) *TestSession {
 	code, err := key.Decrypt(twoFactor.Secret, keying.ColumnAndID("secret", twoFactor.ID))
 	require.NoError(t, err)
 
-	passcode, err := totp.GenerateCode(string(code), time.Now())
+	passcode, err := totp.GenerateCode(string(code), time.Now().Add(30*time.Second))
 	require.NoError(t, err)
 
 	req := NewRequestWithValues(t, "POST", "/user/two_factor", map[string]string{
