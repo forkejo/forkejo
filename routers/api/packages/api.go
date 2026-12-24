@@ -12,6 +12,7 @@ import (
 	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/perm"
 	quota_model "forgejo.org/models/quota"
+	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/log"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/web"
@@ -113,6 +114,21 @@ func enforcePackagesQuota() func(ctx *context.Context) {
 	}
 }
 
+// authenticate refuses accounts that aren't allowed to sign in. The package access mode can't do that alone, because
+// site admins override it and some routes don't check it.
+func authenticate(ctx *context.Context, method auth.Method) auth.MethodOutput {
+	output := method.Verify(ctx.Req, ctx.Resp, ctx.Session)
+	success, ok := output.(*auth.AuthenticationSuccess)
+	if !ok || success.Result == nil {
+		return output
+	}
+	// Anonymous access to the container registry uses the ghost user.
+	if doer := success.Result.User(); doer != nil && !doer.IsGhost() && !doer.IsAccessAllowed(ctx) {
+		return &auth.AuthenticationAttemptedIncorrectCredential{Error: user_model.ErrUserProhibitLogin{UID: doer.ID, Name: doer.Name}}
+	}
+	return output
+}
+
 func verifyAuth(r *web.Route, authMethods []auth.Method) {
 	if setting.Service.EnableReverseProxyAuth {
 		authMethods = append(authMethods, &auth_method.ReverseProxy{})
@@ -120,7 +136,7 @@ func verifyAuth(r *web.Route, authMethods []auth.Method) {
 	authGroup := auth_method.NewGroup(authMethods...)
 
 	r.Use(func(ctx *context.Context) {
-		output := authGroup.Verify(ctx.Req, ctx.Resp, ctx.Session)
+		output := authenticate(ctx, authGroup)
 		var ar auth.AuthenticationResult
 		switch v := output.(type) {
 		case *auth.AuthenticationSuccess:
@@ -154,7 +170,7 @@ func verifyContainerAuth(r *web.Route, authMethods []auth.Method) {
 	authGroup := auth_method.NewGroup(authMethods...)
 
 	r.Use(func(ctx *context.Context) {
-		output := authGroup.Verify(ctx.Req, ctx.Resp, ctx.Session)
+		output := authenticate(ctx, authGroup)
 		var ar auth.AuthenticationResult
 		switch v := output.(type) {
 		case *auth.AuthenticationSuccess:
