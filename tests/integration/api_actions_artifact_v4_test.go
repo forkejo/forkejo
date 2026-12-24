@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -16,7 +17,10 @@ import (
 
 	actions_model "forgejo.org/models/actions"
 	repo_model "forgejo.org/models/repo"
+	"forgejo.org/models/unittest"
+	"forgejo.org/modules/setting"
 	"forgejo.org/modules/storage"
+	"forgejo.org/modules/test"
 	"forgejo.org/routers/api/actions"
 	actions_service "forgejo.org/services/actions"
 	"forgejo.org/tests"
@@ -198,6 +202,58 @@ func TestActionsArtifactV4UploadSingleFileWithRetentionDays(t *testing.T) {
 	var finalizeResp actions.FinalizeArtifactResponse
 	protojson.Unmarshal(resp.Body.Bytes(), &finalizeResp)
 	assert.True(t, finalizeResp.Ok)
+}
+
+func TestActionsArtifactV4Expiry(t *testing.T) {
+	defer prepareTestEnvActionsArtifacts(t)()
+	defer test.MockVariableValue(&setting.Actions.ArtifactRetentionDays, 3)()
+
+	task := &actions_model.ActionTask{
+		ID: 48,
+		Job: &actions_model.ActionRunJob{
+			ID:    193,
+			RunID: 792,
+		},
+	}
+	token, err := actions_service.CreateAuthorizationToken(task, map[string]any{}, false, &repo_model.ActionsConfig{})
+	require.NoError(t, err)
+
+	createArtifact := func(t *testing.T, name string, expiresAt *timestamppb.Timestamp) *actions_model.ActionArtifact {
+		t.Helper()
+		req := NewRequestWithBody(t, "POST", "/twirp/github.actions.results.api.v1.ArtifactService/CreateArtifact", toProtoJSON(&actions.CreateArtifactRequest{
+			Version:                 4,
+			ExpiresAt:               expiresAt,
+			Name:                    name,
+			WorkflowRunBackendId:    "792",
+			WorkflowJobRunBackendId: "193",
+		})).AddTokenAuth(token)
+		MakeRequest(t, req, http.StatusOK)
+		return unittest.AssertExistsAndLoadBean(t, &actions_model.ActionArtifact{RunID: 792, ArtifactName: name})
+	}
+	inDays := func(days int) time.Time {
+		return time.Now().Add(time.Duration(days) * 24 * time.Hour)
+	}
+
+	t.Run("Requested", func(t *testing.T) {
+		for _, days := range []int{1, 7} {
+			expiresAt := inDays(days)
+			artifact := createArtifact(t, fmt.Sprintf("expires-in-%d-days", days), timestamppb.New(expiresAt))
+			assert.Equal(t, expiresAt.Unix(), int64(artifact.ExpiredUnix))
+		}
+	})
+
+	t.Run("Default", func(t *testing.T) {
+		artifact := createArtifact(t, "default-expiry", nil)
+		assert.WithinDuration(t, inDays(3), artifact.ExpiredUnix.AsTime(), time.Minute)
+	})
+
+	t.Run("UploadedAgain", func(t *testing.T) {
+		first := createArtifact(t, "uploaded-again", timestamppb.New(inDays(1)))
+		expiresAt := inDays(7)
+		second := createArtifact(t, "uploaded-again", timestamppb.New(expiresAt))
+		assert.Equal(t, first.ID, second.ID)
+		assert.Equal(t, expiresAt.Unix(), int64(second.ExpiredUnix))
+	})
 }
 
 func TestActionsArtifactV4UploadSingleFileWithPotentialHarmfulBlockID(t *testing.T) {

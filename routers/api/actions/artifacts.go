@@ -76,6 +76,7 @@ import (
 	"forgejo.org/modules/log"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/storage"
+	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/util"
 	"forgejo.org/modules/web"
 	web_types "forgejo.org/modules/web/types"
@@ -271,7 +272,7 @@ func (ar artifactRoutes) uploadArtifact(ctx *ArtifactContext) {
 		artifactName, artifactPath, fileRealTotalSize, expiredDays)
 
 	// create or get artifact with name and path
-	artifact, err := actions.CreateArtifact(ctx, task, artifactName, artifactPath, expiredDays)
+	artifact, err := actions.CreateArtifact(ctx, task, artifactName, artifactPath, timeutil.TimeStampNow().Add(timeutil.Day*expiredDays))
 	if err != nil {
 		log.Error("Error create or get artifact: %v", err)
 		ctx.Error(http.StatusInternalServerError, "Error create or get artifact")
