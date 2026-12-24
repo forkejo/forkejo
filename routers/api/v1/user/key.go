@@ -59,11 +59,10 @@ func listPublicKeys(ctx *context.APIContext, user *user_model.User) {
 	username := ctx.Params("username")
 
 	if fingerprint != "" {
-		var userID int64 // Unrestricted
+		userID := user.ID
 		// Querying not just listing
-		if username != "" {
-			// Restrict to provided uid
-			userID = user.ID
+		if username == "" && ctx.IsUserSiteAdmin() {
+			userID = 0 // Unrestricted
 		}
 		keys, err = db.Find[asymkey_model.PublicKey](ctx, asymkey_model.FindPublicKeyOptions{
 			OwnerID:     userID,
@@ -198,11 +197,14 @@ func GetPublicKey(ctx *context.APIContext) {
 		return
 	}
 
-	apiLink := composePublicKeysAPILink()
-	apiKey := convert.ToPublicKey(apiLink, key)
-	if ctx.IsUserSiteAdmin() || ctx.Doer().ID == key.OwnerID {
-		apiKey, _ = appendPrivateInformation(ctx, apiKey, key, ctx.Doer())
+	// Deploy keys have no owner, repository administrators get them from the repository
+	if !ctx.IsUserSiteAdmin() && ctx.Doer().ID != key.OwnerID {
+		ctx.NotFound()
+		return
 	}
+
+	apiKey := convert.ToPublicKey(composePublicKeysAPILink(), key)
+	apiKey, _ = appendPrivateInformation(ctx, apiKey, key, ctx.Doer())
 	ctx.JSON(http.StatusOK, apiKey)
 }
 
