@@ -62,7 +62,121 @@ func TestAPITwoFactor(t *testing.T) {
 	req = NewRequestf(t, "GET", "/api/v1/user").
 		AddBasicAuth(user.Name)
 	req.Header.Set("X-Forgejo-OTP", passcode)
+	MakeRequest(t, req, http.StatusUnauthorized)
+
+	passcode, err = totp.GenerateCode(otpKey.Secret(), time.Now().Add(30*time.Second))
+	require.NoError(t, err)
+
+	req = NewRequestf(t, "GET", "/api/v1/user").
+		AddBasicAuth(user.Name)
+	req.Header.Set("X-Forgejo-OTP", passcode)
 	MakeRequest(t, req, http.StatusOK)
+}
+
+type totpTester struct {
+	user   *user_model.User
+	secret string
+}
+
+func newTOTPTester(t *testing.T) *totpTester {
+	t.Helper()
+	user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 16})
+	key, err := totp.Generate(totp.GenerateOpts{SecretSize: 40, Issuer: "forgejo-test", AccountName: user.Name})
+	require.NoError(t, err)
+	require.NoError(t, auth_model.NewTwoFactor(t.Context(), &auth_model.TwoFactor{UID: user.ID}, key.Secret()))
+	t.Cleanup(func() {
+		_, err := db.GetEngine(db.DefaultContext).Where("uid = ?", user.ID).Delete(new(auth_model.TwoFactor))
+		require.NoError(t, err)
+	})
+	return &totpTester{user, key.Secret()}
+}
+
+func (tester *totpTester) code(t *testing.T) string {
+	t.Helper()
+	code, err := totp.GenerateCode(tester.secret, time.Now())
+	require.NoError(t, err)
+	return code
+}
+
+func (tester *totpTester) nextCode(t *testing.T) string {
+	t.Helper()
+	code, err := totp.GenerateCode(tester.secret, time.Now().Add(30*time.Second))
+	require.NoError(t, err)
+	return code
+}
+
+func (tester *totpTester) web(t *testing.T, passcode string, status int) string {
+	t.Helper()
+	session := loginUser(t, tester.user.Name)
+	return session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user/two_factor", map[string]string{"passcode": passcode}), status).Body.String()
+}
+
+func (tester *totpTester) api(t *testing.T, passcode string, status int) string {
+	t.Helper()
+	req := NewRequest(t, "GET", "/api/v1/user").AddBasicAuth(tester.user.Name)
+	req.Header.Set("X-Forgejo-OTP", passcode)
+	return MakeRequest(t, req, status).Body.String()
+}
+
+func (tester *totpTester) recover(t *testing.T, passcode, password string, status int) string {
+	t.Helper()
+	code, err := tester.user.GenerateEmailAuthorizationCode(t.Context(), auth_model.PasswordReset)
+	require.NoError(t, err)
+	return MakeRequest(t, NewRequestWithValues(t, "POST", "/user/recover_account", map[string]string{
+		"code":     code,
+		"passcode": passcode,
+		"password": password,
+	}), status).Body.String()
+}
+
+func TestTOTPSingleUse(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	const incorrect = "Your passcode is incorrect."
+
+	t.Run("Web", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		code := tester.code(t)
+		tester.web(t, code, http.StatusSeeOther)
+		assert.Contains(t, tester.web(t, code, http.StatusOK), incorrect)
+		assert.Contains(t, tester.web(t, code+" ", http.StatusOK), incorrect)
+		tester.web(t, tester.nextCode(t), http.StatusSeeOther)
+	})
+
+	t.Run("WebThenAPI", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		code := tester.code(t)
+		tester.web(t, code, http.StatusSeeOther)
+		tester.api(t, code, http.StatusUnauthorized)
+	})
+
+	t.Run("APIThenWeb", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		code := tester.code(t)
+		tester.api(t, code, http.StatusOK)
+		assert.Contains(t, tester.web(t, code, http.StatusOK), incorrect)
+	})
+
+	t.Run("Recovery", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		code := tester.code(t)
+		tester.api(t, code, http.StatusOK)
+		assert.Contains(t, tester.recover(t, code+" ", "a new password", http.StatusOK), incorrect)
+		assert.True(t, unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: tester.user.ID}).ValidatePassword(t.Context(), userPassword))
+	})
+
+	t.Run("Enrollment", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5})
+		loginUser(t, user.Name).EnrollTOTP(t)
+		code := unittest.AssertExistsAndLoadBean(t, &auth_model.TwoFactor{UID: user.ID}).LastUsedPasscode
+		require.Len(t, code, 6)
+		assert.Contains(t, (&totpTester{user: user}).web(t, code, http.StatusOK), incorrect)
+	})
 }
 
 func TestAPIWebAuthn(t *testing.T) {

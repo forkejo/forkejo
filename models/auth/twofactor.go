@@ -10,14 +10,16 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"fmt"
+	"strings"
 
 	"forgejo.org/models/db"
 	"forgejo.org/modules/keying"
 	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/util"
 
-	"github.com/pquerna/otp/totp"
+	"github.com/pquerna/otp/hotp"
 	"golang.org/x/crypto/pbkdf2"
+	"xorm.io/builder"
 )
 
 //
@@ -90,13 +92,45 @@ func (t *TwoFactor) SetSecret(secretString string) {
 	t.Secret = keying.TOTP.Encrypt([]byte(secretString), keying.ColumnAndID("secret", t.ID))
 }
 
-// ValidateTOTP validates the provided passcode.
-func (t *TwoFactor) ValidateTOTP(passcode string) (bool, error) {
+// totpTimeStep returns the latest time step in the validity window that passcode belongs to.
+func totpTimeStep(passcode, secret string, now timeutil.TimeStamp) (uint64, bool) {
+	current := uint64(now) / 30
+	for _, step := range []uint64{current + 1, current, current - 1} {
+		if hotp.Validate(passcode, step, secret) {
+			return step, true
+		}
+	}
+	return 0, false
+}
+
+// ValidateAndConsumeTOTP returns whether passcode is valid and marks it as used.
+// It refuses the last used passcode and all older ones (RFC 6238, section 5.2).
+func (t *TwoFactor) ValidateAndConsumeTOTP(ctx context.Context, passcode string) (bool, error) {
 	secret, err := keying.TOTP.Decrypt(t.Secret, keying.ColumnAndID("secret", t.ID))
 	if err != nil {
 		return false, err
 	}
-	return totp.Validate(passcode, string(secret)), nil
+	passcode = strings.TrimSpace(passcode)
+
+	now := timeutil.TimeStampNow()
+	step, ok := totpTimeStep(passcode, string(secret), now)
+	if !ok {
+		return false, nil
+	}
+	if lastStep, ok := totpTimeStep(t.LastUsedPasscode, string(secret), now); ok && step <= lastStep {
+		return false, nil
+	}
+
+	// Only succeeds if no other request used a passcode since t was loaded.
+	count, err := db.GetEngine(ctx).ID(t.ID).
+		Where(builder.Or(builder.IsNull{"last_used_passcode"}, builder.Eq{"last_used_passcode": t.LastUsedPasscode})).
+		Cols("last_used_passcode").
+		Update(&TwoFactor{LastUsedPasscode: passcode})
+	if err != nil || count == 0 {
+		return false, err
+	}
+	t.LastUsedPasscode = passcode
+	return true, nil
 }
 
 // NewTwoFactor creates a new two-factor authentication token.
@@ -114,9 +148,9 @@ func NewTwoFactor(ctx context.Context, t *TwoFactor, secret string) error {
 	})
 }
 
-// UpdateTwoFactor updates a two-factor authentication token.
-func UpdateTwoFactor(ctx context.Context, t *TwoFactor) error {
-	_, err := db.GetEngine(ctx).ID(t.ID).AllCols().Update(t)
+// UpdateTwoFactorScratchToken saves the scratch token of a two-factor authentication token.
+func UpdateTwoFactorScratchToken(ctx context.Context, t *TwoFactor) error {
+	_, err := db.GetEngine(ctx).ID(t.ID).Cols("scratch_salt", "scratch_hash").Update(t)
 	return err
 }
 
