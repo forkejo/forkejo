@@ -25578,6 +25578,14 @@
           "type": "string",
           "x-go-name": "RemoteUsername"
         },
+        "ssh_host_keys": {
+          "description": "Host keys that the remote may present, as public keys or known_hosts entries. Only with use_ssh.\nWithout them, the first host key that is seen is trusted. Keys in the global known_hosts file of the server are always accepted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-go-name": "SSHHostKeys"
+        },
         "sync_on_commit": {
           "type": "boolean",
           "x-go-name": "SyncOnCommit"
@@ -29550,6 +29558,14 @@
         "repo_name": {
           "type": "string",
           "x-go-name": "RepoName"
+        },
+        "ssh_host_keys": {
+          "description": "Pinned host keys as known_hosts entries, empty if the host key isn't pinned",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-go-name": "SSHHostKeys"
         },
         "sync_on_commit": {
           "type": "boolean",

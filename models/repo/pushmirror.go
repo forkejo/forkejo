@@ -38,6 +38,10 @@ type PushMirror struct {
 	PublicKey  string `xorm:"VARCHAR(100)"`
 	PrivateKey []byte `xorm:"BLOB"`
 
+	// SSH host keys that the remote may present, as known_hosts entries. LoadHostKeys reads them from the Git config.
+	HostKeys           string `xorm:"-"`
+	HostKeysUnreadable bool   `xorm:"-"`
+
 	SyncOnCommit   bool `xorm:"NOT NULL DEFAULT true"`
 	Interval       time.Duration
 	CreatedUnix    timeutil.TimeStamp `xorm:"created"`
