@@ -27,6 +27,7 @@ import (
 	"forgejo.org/modules/setting"
 	api "forgejo.org/modules/structs"
 	"forgejo.org/modules/test"
+	"forgejo.org/modules/timeutil"
 	"forgejo.org/routers/web/auth"
 	oauth2_source "forgejo.org/services/auth/source/oauth2"
 	app_context "forgejo.org/services/context"
@@ -252,6 +253,44 @@ func TestAccessTokenExchangeWithPublicClient(t *testing.T) {
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), parsed))
 	assert.Greater(t, len(parsed.AccessToken), 10)
 	assert.Greater(t, len(parsed.RefreshToken), 10)
+}
+
+func TestAccessTokenExchangeExpiredCode(t *testing.T) {
+	clients := map[string]struct {
+		codeID int64
+		values map[string]string
+	}{
+		"Confidential": {1, map[string]string{
+			"client_id":     "da7da3ba-9a13-4167-856f-3899de0b0138",
+			"client_secret": "4MK8Na6R55smdCY0WuCCumZ6hjRPnGY5saWVRHHjJiA=",
+			"redirect_uri":  "a",
+			"code":          "authcode",
+		}},
+		"Public": {2, map[string]string{
+			"client_id":    "ce5a1322-42a7-11ed-b878-0242ac120002",
+			"redirect_uri": "http://127.0.0.1/",
+			"code":         "authcodepublic",
+		}},
+	}
+	for name, client := range clients {
+		client.values["grant_type"] = "authorization_code"
+		client.values["code_verifier"] = "N1Zo9-8Rfwhkt68r1r29ty8YwIraXR8eh_1Qwxg7yQXsonBt"
+		for state, validUntil := range map[string]timeutil.TimeStamp{"WithoutExpiry": 0, "JustExpired": timeutil.TimeStampNow()} {
+			t.Run(name+"/"+state, func(t *testing.T) {
+				defer tests.PrepareTestEnv(t)()
+				affected, err := db.GetEngine(t.Context()).ID(client.codeID).Cols("valid_until").Update(&auth_model.OAuth2AuthorizationCode{ValidUntil: validUntil})
+				require.NoError(t, err)
+				require.EqualValues(t, 1, affected)
+
+				resp := MakeRequest(t, NewRequestWithValues(t, "POST", "/login/oauth/access_token", client.values), http.StatusBadRequest)
+				var parsed auth.AccessTokenErrorResponse
+				require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &parsed))
+				assert.Equal(t, auth.AccessTokenErrorCode("invalid_grant"), parsed.ErrorCode)
+				assert.Equal(t, "authorization code expired", parsed.ErrorDescription)
+				unittest.AssertNotExistsBean(t, &auth_model.OAuth2AuthorizationCode{ID: client.codeID})
+			})
+		}
+	}
 }
 
 func TestAccessTokenExchangeJSON(t *testing.T) {
