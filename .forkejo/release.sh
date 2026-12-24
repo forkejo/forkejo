@@ -100,21 +100,24 @@ runs=$(curl -fsS "$rebuilds/runs?limit=30" | jq -r --arg tag "$tag" '
 	| sort_by(-.id)[] | "\(.id) \(.html_url)"') || fail "can't list the runs of forkejo-builds/rebuild"
 job_urls=()
 for provider in hetzner vultr; do
-	job_url=
+	job=
 	while read -r id run_url; do
 		[ -n "$id" ] || break
-		job_url=$(curl -fsS "$rebuilds/runs/$id/jobs" | jq -r --arg name "build ($provider)" \
-			'[.[] | select(.name == $name and .status == "success")] | max_by(.attempt) | .html_url // empty') ||
+		job=$(curl -fsS "$rebuilds/runs/$id/jobs" | jq -r --arg name "build ($provider)" \
+			'[.[] | select(.name == $name and .status == "success")] | max_by(.attempt) // empty | "\(.id) \(.html_url)"') ||
 			fail "can't list the jobs of $run_url"
-		[ -z "$job_url" ] || break
+		[ -z "$job" ] || break
 	done <<<"$runs"
-	[ -n "$job_url" ] || fail "forkejo-builds/rebuild has no finished build of $tag at $provider"
+	[ -n "$job" ] || fail "forkejo-builds/rebuild has no finished build of $tag at $provider"
+	job_url=${job#* }
 	job_urls+=("$job_url")
+	# Any job of a run can overwrite an artifact, but only the machine that ran a job can write its log.
+	curl -fsSL -o "$work/$provider.log" "$rebuilds/jobs/${job%% *}/logs" || fail "can't download the log of $job_url"
+	sed -nE 's/^[^ ]+ ([0-9a-f]{64}  forgejo-[^ ]+)$/\1/p' "$work/$provider.log" > "$work/$provider.sums"
+	diff "$files/SHA256SUMS" "$work/$provider.sums" || fail "$provider built other files"
 	curl -fsSL -o "$work/$provider.zip" "${job_url%/jobs/*}/artifacts/rebuild-$provider" || fail "can't download the result of $job_url"
-	unzip -p "$work/$provider.zip" SHA256SUMS > "$work/$provider.sums"
 	unzip -p "$work/$provider.zip" build/buildinfo.txt > "$work/$provider.txt"
 	built_from_tag "$work/$provider.txt" || fail "$provider built another commit than $commit"
-	diff "$files/SHA256SUMS" "$work/$provider.sums" || fail "$provider built other files"
 done
 
 # GitHub builds and attests every release tag on its own. Its result is shown, but signing never depends on it.
