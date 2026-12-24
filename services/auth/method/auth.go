@@ -35,6 +35,7 @@ func handleSignIn(resp http.ResponseWriter, req *http.Request, sess auth.Session
 	}
 
 	_ = sess.Delete("twofaUid")
+	_ = sess.Delete("twofaStarted")
 	_ = sess.Delete("twofaRemember")
 	_ = sess.Delete("webauthnAssertion")
 	_ = sess.Delete("linkAccount")

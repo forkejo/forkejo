@@ -615,6 +615,7 @@
 	"settings.profile.dotprofile.hint": "Advanced profile customization, including verification links, can be achieved with the <code>%s</code> repository. <a href=\"%s\" target=\"_blank\">Learn more</a>.",
 	"settings.profile.pronouns.hint": "Tell others how to refer to you in the third person, where applicable. <a href=\"%s\" target=\"_blank\">Learn more</a>.",
 	"settings.twofa_unroll_unavailable": "Two-factor authentication is required for your account and cannot be disabled.",
+	"auth.twofa_too_many_attempts": "Too many incorrect passcodes. Try again later or use your scratch code.",
 	"settings.twofa_reenroll": "Re-enroll two-factor authentication",
 	"settings.twofa_reenroll.description": "Re-enroll your two-factor authentication",
 	"settings.must_enable_2fa": "This Forgejo instance requires users to enable two-factor authentication before they can access their accounts.",

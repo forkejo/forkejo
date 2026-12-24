@@ -353,6 +353,7 @@ func handleSignInFull(ctx *context.Context, u *user_model.User, remember, obeyRe
 		// Delete the 2fa and linkaccount data
 		"twofaUid",
 		"twofaRemember",
+		"twofaStarted",
 		"twofaSSOLTA",
 		"twofaSSOLTASourceID",
 		"linkAccount",
@@ -964,6 +965,9 @@ func ActivateEmail(ctx *context.Context) {
 func updateSession(ctx *context.Context, deletes []string, updates map[string]any) error {
 	if _, err := session.RegenerateSession(ctx.Resp, ctx.Req); err != nil {
 		return fmt.Errorf("regenerate session: %w", err)
+	}
+	if _, ok := updates["twofaUid"]; ok {
+		updates["twofaStarted"] = int64(timeutil.TimeStampNow())
 	}
 	sess := ctx.Session
 	sessID := sess.ID()
