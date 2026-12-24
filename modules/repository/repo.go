@@ -34,10 +34,19 @@ var commonWikiURLSuffixes = []string{".wiki.git", ".git/wiki"}
 // WikiRemoteURL returns accessible repository URL for wiki if exists.
 // Otherwise, it returns an empty string.
 func WikiRemoteURL(ctx context.Context, remote string) string {
+	return wikiRemoteURL(remote, func(url string) bool { return git.IsRepoURLAccessible(ctx, url) })
+}
+
+// WikiRemoteURLWithHostKeys is like WikiRemoteURL, but accepts only the SSH host keys in the given known_hosts file.
+func WikiRemoteURLWithHostKeys(ctx context.Context, remote, knownHostsPath string) string {
+	return wikiRemoteURL(remote, func(url string) bool { return git.IsRepoURLAccessibleWithHostKeys(ctx, url, knownHostsPath) })
+}
+
+func wikiRemoteURL(remote string, isAccessible func(url string) bool) string {
 	remote = strings.TrimSuffix(remote, ".git")
 	for _, suffix := range commonWikiURLSuffixes {
 		wikiURL := remote + suffix
-		if git.IsRepoURLAccessible(ctx, wikiURL) {
+		if isAccessible(wikiURL) {
 			return wikiURL
 		}
 	}

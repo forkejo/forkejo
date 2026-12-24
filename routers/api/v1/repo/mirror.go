@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"forgejo.org/models"
@@ -183,9 +184,11 @@ func ListPushMirrors(ctx *context.APIContext) {
 	responsePushMirrors := make([]*api.PushMirror, 0, len(pushMirrors))
 	for _, mirror := range pushMirrors {
 		m, err := convert.ToPushMirror(ctx, mirror)
-		if err == nil {
-			responsePushMirrors = append(responsePushMirrors, m)
+		if err != nil {
+			ctx.ServerError("ToPushMirror", err)
+			return
 		}
+		responsePushMirrors = append(responsePushMirrors, m)
 	}
 	ctx.SetLinkHeader(len(responsePushMirrors), utils.GetListOptions(ctx).PageSize)
 	ctx.SetTotalCountHeader(count)
@@ -414,6 +417,15 @@ func CreatePushMirror(ctx *context.APIContext, mirrorOption *api.CreatePushMirro
 		}
 		plainPrivateKey = privateKey
 		pushMirror.PublicKey = string(publicKey)
+	}
+
+	if err := pushMirror.SetHostKeys(strings.Join(mirrorOption.SSHHostKeys, "\n")); err != nil {
+		ctx.Error(http.StatusBadRequest, "CreatePushMirror", fmt.Errorf("ssh_host_keys: %w", err))
+		return
+	}
+	if len(mirrorOption.SSHHostKeys) > 0 && pushMirror.HostKeys == "" {
+		ctx.Error(http.StatusBadRequest, "CreatePushMirror", "ssh_host_keys: no key found")
+		return
 	}
 
 	if err = db.Insert(ctx, pushMirror); err != nil {
