@@ -6,11 +6,13 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"forgejo.org/models/auth"
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/base"
 	"forgejo.org/modules/setting"
+	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/web"
 	"forgejo.org/services/context"
 	"forgejo.org/services/externalaccount"
@@ -21,6 +23,8 @@ var (
 	tplTwofa        base.TplName = "user/auth/twofa"
 	tplTwofaScratch base.TplName = "user/auth/twofa_scratch"
 )
+
+const twofaSignInMaxAge = 15 * time.Minute
 
 // TwoFactor shows the user a two-factor authentication page.
 func TwoFactor(ctx *context.Context) {
@@ -51,6 +55,18 @@ func TwoFactorPost(ctx *context.Context) {
 		return
 	}
 
+	// The password has to be entered again after a while, so that an old sign-in can't use up the attempts of the account.
+	if started, _ := ctx.Session.Get("twofaStarted").(int64); timeutil.TimeStamp(started).AddDuration(twofaSignInMaxAge) < timeutil.TimeStampNow() {
+		if err := updateSession(ctx, []string{
+			"twofaUid", "twofaRemember", "twofaStarted", "twofaSSOLTA", "twofaSSOLTASourceID", "twofaOpenID", "linkAccount",
+		}, nil); err != nil {
+			ctx.ServerError("UserSignIn: Unable to update session", err)
+			return
+		}
+		ctx.Redirect(setting.AppSubURL + "/user/login")
+		return
+	}
+
 	id := idSess.(int64)
 	twofa, err := auth.GetTwoFactorByUID(ctx, id)
 	if err != nil {
@@ -58,7 +74,11 @@ func TwoFactorPost(ctx *context.Context) {
 		return
 	}
 
-	ok, err := twofa.ValidateAndConsumeTOTP(ctx, form.Passcode)
+	ok, err := twofa.ValidateAndConsumeTOTP(ctx, form.Passcode, auth.TOTPUseSignIn)
+	if errors.Is(err, auth.ErrTooManyTOTPAttempts) {
+		ctx.RenderWithErr(ctx.Tr("auth.twofa_too_many_attempts"), tplTwofa, forms.TwoFactorAuthForm{})
+		return
+	}
 	if err != nil {
 		ctx.ServerError("UserSignIn", err)
 		return

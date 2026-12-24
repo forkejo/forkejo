@@ -6,6 +6,7 @@ package integration
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -15,8 +16,10 @@ import (
 	"forgejo.org/models/db"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
+	"forgejo.org/modules/cache"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/test"
+	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/translation"
 	"forgejo.org/tests"
 
@@ -87,8 +90,16 @@ func newTOTPTester(t *testing.T) *totpTester {
 	t.Cleanup(func() {
 		_, err := db.GetEngine(db.DefaultContext).Where("uid = ?", user.ID).Delete(new(auth_model.TwoFactor))
 		require.NoError(t, err)
+		clearTOTPAttempts(t, user)
 	})
 	return &totpTester{user, key.Secret()}
+}
+
+func clearTOTPAttempts(t *testing.T, user *user_model.User) {
+	t.Helper()
+	for _, use := range []auth_model.TOTPUse{auth_model.TOTPUseSignIn, auth_model.TOTPUseRecovery} {
+		require.NoError(t, cache.GetCache().Delete(fmt.Sprintf("twofa_attempts_%s_%d", use, user.ID)))
+	}
 }
 
 func (tester *totpTester) code(t *testing.T) string {
@@ -328,5 +339,102 @@ func TestAPIWithRequiredTwoFactor(t *testing.T) {
 			runTest(t, restrictedUser, true, http.StatusOK, "")
 			runTest(t, prohibitLoginUser, true, http.StatusUnauthorized, loginNotAllowedMessage)
 		})
+	})
+}
+
+func TestTOTPAttemptLimit(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	const (
+		wrong     = "0000000"
+		incorrect = "Your passcode is incorrect."
+		tooMany   = "Too many incorrect passcodes."
+		apiLimit  = "too many failed OTP attempts"
+	)
+
+	t.Run("Web", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		session := loginUser(t, tester.user.Name)
+		for range 5 {
+			resp := session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user/two_factor", map[string]string{"passcode": wrong}), http.StatusOK)
+			assert.Contains(t, resp.Body.String(), incorrect)
+		}
+		resp := session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user/two_factor", map[string]string{"passcode": tester.code(t)}), http.StatusOK)
+		assert.Contains(t, resp.Body.String(), tooMany)
+		assert.Contains(t, tester.web(t, tester.code(t), http.StatusOK), tooMany)
+		assert.Contains(t, tester.api(t, tester.code(t), http.StatusUnauthorized), apiLimit)
+	})
+
+	t.Run("API", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		for range 5 {
+			assert.NotContains(t, tester.api(t, wrong, http.StatusUnauthorized), apiLimit)
+		}
+		assert.Contains(t, tester.api(t, tester.code(t), http.StatusUnauthorized), apiLimit)
+		assert.Contains(t, tester.web(t, tester.code(t), http.StatusOK), tooMany)
+	})
+
+	t.Run("OldSignIn", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		signIn := func(age time.Duration) *TestSession {
+			timeutil.MockSet(time.Now().Add(-age))
+			defer timeutil.MockUnset()
+			return loginUser(t, tester.user.Name)
+		}
+		post := func(session *TestSession, passcode string, status int) *httptest.ResponseRecorder {
+			return session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user/two_factor", map[string]string{"passcode": passcode}), status)
+		}
+
+		for range 5 {
+			resp := post(signIn(16*time.Minute), wrong, http.StatusSeeOther)
+			assert.Equal(t, "/user/login", test.RedirectURL(resp))
+		}
+		old := signIn(16 * time.Minute)
+		assert.Equal(t, "/user/login", test.RedirectURL(post(old, tester.code(t), http.StatusSeeOther)))
+		old.MakeRequest(t, NewRequest(t, "GET", "/user/settings"), http.StatusSeeOther)
+
+		recent := signIn(14 * time.Minute)
+		assert.NotEqual(t, "/user/login", test.RedirectURL(post(recent, tester.code(t), http.StatusSeeOther)))
+		recent.MakeRequest(t, NewRequest(t, "GET", "/user/settings"), http.StatusOK)
+	})
+
+	t.Run("StillAllowed", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		token := getUserToken(t, "user16", auth_model.AccessTokenScopeReadUser)
+		tester := newTOTPTester(t)
+		for range 10 {
+			assert.NotContains(t, tester.api(t, "", http.StatusUnauthorized), apiLimit)
+		}
+		for range 5 {
+			tester.api(t, wrong, http.StatusUnauthorized)
+		}
+		assert.Contains(t, tester.api(t, tester.code(t), http.StatusUnauthorized), apiLimit)
+		MakeRequest(t, NewRequest(t, "GET", "/api/v1/user").AddTokenAuth(token), http.StatusOK)
+
+		twoFactor := unittest.AssertExistsAndLoadBean(t, &auth_model.TwoFactor{UID: tester.user.ID})
+		scratchToken := twoFactor.GenerateScratchToken()
+		require.NoError(t, auth_model.UpdateTwoFactorScratchToken(t.Context(), twoFactor))
+		session := loginUser(t, tester.user.Name)
+		session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user/two_factor/scratch", map[string]string{"token": scratchToken}), http.StatusSeeOther)
+	})
+
+	t.Run("Recovery", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		tester := newTOTPTester(t)
+		for range 5 {
+			assert.Contains(t, tester.recover(t, wrong, "a new password", http.StatusOK), incorrect)
+		}
+		assert.Contains(t, tester.recover(t, tester.code(t), "a new password", http.StatusOK), tooMany)
+		tester.api(t, tester.code(t), http.StatusOK)
+
+		clearTOTPAttempts(t, tester.user)
+		for range 5 {
+			tester.api(t, wrong, http.StatusUnauthorized)
+		}
+		tester.recover(t, tester.nextCode(t), "a new password", http.StatusSeeOther)
+		assert.True(t, unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: tester.user.ID}).ValidatePassword(t.Context(), "a new password"))
 	})
 }
