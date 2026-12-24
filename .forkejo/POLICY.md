@@ -5,12 +5,13 @@
 - Security fixes, and dependency updates that fix a security issue.
 - Fixes for incorrect behavior: data loss, crashes, wrong permission checks, broken forms.
 - Basic layout fixes, labeled `layout`: elements that overlap or touch, and spacing that differs from the same element elsewhere. They reuse Forgejo's markup and styles, and change no wording, colors or behavior.
+- Security hardening of existing features. It may add a form or API field, but no settings, database migrations or changed defaults.
 - Code quality changes that don't change behavior.
 - Tests.
 
 ## Not accepted
 
-- New features, settings or registries.
+- Other new features, and new settings or registries.
 - Changed defaults, except that the update checker looks for Forkejo's releases.
 - Other changes to design, layout or wording.
 
