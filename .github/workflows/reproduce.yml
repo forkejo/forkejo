@@ -98,29 +98,10 @@ jobs:
           done
           diff rebuilds/rebuild-amd64/SHA256SUMS rebuilds/rebuild-arm64/SHA256SUMS
 
-      - name: Compare with the signed release
+      - name: Show the checksums
         run: |
-          status=$(curl -sSL -o SHA256SUMS -w '%{http_code}' "$FORGE/releases/download/$TAG/SHA256SUMS")
-          case $status in
-            200)
-              curl -fsSL -o SHA256SUMS.asc "$FORGE/releases/download/$TAG/SHA256SUMS.asc"
-              gpg --batch --quiet --import .forkejo/KEYS
-              gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | awk -v key="$RELEASE_KEY" "$GOOD_SIGNATURE"
-              diff SHA256SUMS rebuilds/rebuild-amd64/SHA256SUMS
-              result="identical to the signed release"
-              ;;
-            404)
-              result="not published yet, compare these checksums before signing"
-              ;;
-            *)
-              echo "::error::$FORGE answered $status"
-              exit 1
-              ;;
-          esac
           {
-            echo "## $TAG: $result"
-            echo
-            echo "Rebuilt on amd64 and arm64 with identical results."
+            echo "## $TAG: rebuilt on amd64 and arm64 with identical results"
             echo
             echo '```'
             cat rebuilds/rebuild-amd64/SHA256SUMS
@@ -131,3 +112,44 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: rebuilds/rebuild-amd64/SHA256SUMS
+
+  # A release is signed and published without waiting for GitHub, so its checksums are only available later.
+  compare:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Check out the release key
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .forkejo
+
+      - name: Download the rebuilds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: rebuilds
+
+      - name: Wait for the signed release
+        run: |
+          download() { curl -fsL -o "$1" "$FORGE/releases/download/$TAG/$1"; }
+          published() {
+            for file in SHA256SUMS SHA256SUMS.asc $(cut -d' ' -f3 rebuilds/rebuild-amd64/SHA256SUMS | grep '[.]xz$'); do
+              download "$file" || return 1
+            done
+          }
+          until published; do
+            [ "$SECONDS" -lt 19800 ] || { echo "::error::$TAG was not published within 5.5 hours, run this job again after publishing it"; exit 1; }
+            sleep 300
+          done
+
+      - name: Compare with the signed release
+        run: |
+          gpg --batch --quiet --import .forkejo/KEYS
+          gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | awk -v key="$RELEASE_KEY" "$GOOD_SIGNATURE" || { echo "::error::the checksums of $TAG have no good signature of the release key"; exit 1; }
+          for arch in amd64 arm64; do
+            diff SHA256SUMS "rebuilds/rebuild-$arch/SHA256SUMS" || { echo "::error::the release $TAG differs from GitHub's $arch build"; exit 1; }
+          done
+          grep '[.]xz$' SHA256SUMS | sha256sum --check --strict || { echo "::error::the published files of $TAG don't match SHA256SUMS"; exit 1; }
+          echo "## $TAG: identical to the signed release" >> "$GITHUB_STEP_SUMMARY"
