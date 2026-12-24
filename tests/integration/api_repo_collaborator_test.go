@@ -10,13 +10,16 @@ import (
 	"testing"
 
 	auth_model "forgejo.org/models/auth"
+	"forgejo.org/models/db"
 	"forgejo.org/models/perm"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
 	api "forgejo.org/modules/structs"
+	"forgejo.org/tests"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAPIRepoCollaboratorPermission(t *testing.T) {
@@ -162,5 +165,48 @@ func TestAPIRepoCollaboratorPermission(t *testing.T) {
 
 			assert.Equal(t, "read", repoPermission.Permission)
 		})
+	})
+}
+
+func TestAPIRepoCollaboratorPermissionUserDetails(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	ownerCtx := NewAPITestContext(t, "user2", "repo2", auth_model.AccessTokenScopeWriteRepository, auth_model.AccessTokenScopeReadUser)
+	doAPIAddCollaborator(ownerCtx, "user4", perm.AccessModeAdmin)(t)
+	collaboratorToken := getUserToken(t, "user4", auth_model.AccessTokenScopeReadRepository, auth_model.AccessTokenScopeReadUser)
+	siteAdminToken := getUserToken(t, "user1", auth_model.AccessTokenScopeReadRepository, auth_model.AccessTokenScopeReadUser)
+
+	assertSameDetails := func(t *testing.T, token, queried string, private bool) {
+		t.Helper()
+		user := unittest.AssertExistsAndLoadBean(t, &user_model.User{Name: queried})
+		require.True(t, user.KeepEmailPrivate)
+
+		resp := MakeRequest(t, NewRequestf(t, "GET", "/api/v1/repos/user2/repo2/collaborators/%s/permission", queried).AddTokenAuth(token), http.StatusOK)
+		var permission api.RepoCollaboratorPermission
+		DecodeJSON(t, resp, &permission)
+		if private {
+			assert.Equal(t, user.Email, permission.User.Email)
+		} else {
+			assert.Equal(t, user.GetPlaceholderEmail(), permission.User.Email)
+		}
+
+		resp = MakeRequest(t, NewRequestf(t, "GET", "/api/v1/users/%s", queried).AddTokenAuth(token), http.StatusOK)
+		var expected api.User
+		DecodeJSON(t, resp, &expected)
+		assert.Equal(t, &expected, permission.User)
+	}
+
+	t.Run("Owner", func(t *testing.T) {
+		assertSameDetails(t, collaboratorToken, "user2", false)
+		assertSameDetails(t, ownerCtx.Token, "user2", true)
+		assertSameDetails(t, siteAdminToken, "user2", true)
+	})
+
+	t.Run("OwnedBySiteAdmin", func(t *testing.T) {
+		_, err := db.GetEngine(t.Context()).ID(2).Cols("is_admin").Update(&user_model.User{IsAdmin: true})
+		require.NoError(t, err)
+
+		assertSameDetails(t, collaboratorToken, "user24", false)
+		assertSameDetails(t, ownerCtx.Token, "user24", true)
 	})
 }
