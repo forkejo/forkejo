@@ -18,6 +18,10 @@ func LockIssue(ctx *context.Context) {
 	if ctx.Written() {
 		return
 	}
+	if !ctx.Repo.CanWriteIssuesOrPulls(issue.IsPull) {
+		ctx.NotFound("CanWriteIssuesOrPulls", nil)
+		return
+	}
 
 	if issue.IsLocked {
 		ctx.JSONError(ctx.Tr("repo.issues.lock_duplicate"))
@@ -45,6 +49,10 @@ func LockIssue(ctx *context.Context) {
 func UnlockIssue(ctx *context.Context) {
 	issue := GetActionIssue(ctx)
 	if ctx.Written() {
+		return
+	}
+	if !ctx.Repo.CanWriteIssuesOrPulls(issue.IsPull) {
+		ctx.NotFound("CanWriteIssuesOrPulls", nil)
 		return
 	}
 

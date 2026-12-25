@@ -53,6 +53,11 @@ func LockIssue(ctx *context.APIContext) {
 		return
 	}
 
+	if !ctx.Repo().CanWriteIssuesOrPulls(issue.IsPull) {
+		ctx.Error(http.StatusForbidden, "", "user should have permission to write to this issue or pull request")
+		return
+	}
+
 	form := web.GetForm(ctx).(*api.IssueLockOption)
 
 	if issue.IsLocked {
@@ -117,6 +122,11 @@ func UnlockIssue(ctx *context.APIContext) {
 	issue := ctx.LoadIssue("index")
 
 	if issue == nil {
+		return
+	}
+
+	if !ctx.Repo().CanWriteIssuesOrPulls(issue.IsPull) {
+		ctx.Error(http.StatusForbidden, "", "user should have permission to write to this issue or pull request")
 		return
 	}
 
