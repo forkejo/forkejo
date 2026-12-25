@@ -1337,7 +1337,7 @@ func Forks(ctx *context.Context) {
 		page = 1
 	}
 
-	forks, total, err := repo_model.GetForks(ctx, ctx.Repo.Repository, ctx.Doer, db.ListOptions{
+	forks, total, err := repo_model.GetForks(ctx, ctx.Repo.Repository, ctx.Doer, nil, db.ListOptions{
 		Page:     page,
 		PageSize: setting.MaxForksPerPage,
 	})
