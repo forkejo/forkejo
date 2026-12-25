@@ -32,6 +32,16 @@ var _ = registerFunctionTestBuilder([]string{"ReqOwner ", "ReqOwner"}, func(t *t
 			error: "user should be the owner of the repo",
 		},
 		{
+			// fail because the token of the admin is limited to public resources
+			data: newTestData(map[string]string{}, newSharedData().
+				SetDoer().
+				SetDoerAdmin(true).
+				SetDoerScope("public-only,read:user,write:repository").
+				SetRepository(),
+			),
+			error: "user should be the owner of the repo",
+		},
+		{
 			// pass because the doer is admin even if it does not own the repository
 			data: newTestData(map[string]string{}, newSharedData().
 				SetDoer().

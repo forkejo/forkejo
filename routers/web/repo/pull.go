@@ -50,6 +50,7 @@ import (
 	"forgejo.org/routers/utils"
 	actions_service "forgejo.org/services/actions"
 	asymkey_service "forgejo.org/services/asymkey"
+	"forgejo.org/services/authz"
 	"forgejo.org/services/automerge"
 	"forgejo.org/services/context"
 	"forgejo.org/services/context/upload"
@@ -2011,7 +2012,7 @@ func SetAllowEdits(ctx *context.Context) {
 		return
 	}
 
-	if err := pull_service.SetAllowEdits(ctx, ctx.Doer, pr, form.AllowMaintainerEdit); err != nil {
+	if err := pull_service.SetAllowEdits(ctx, ctx.Doer, &authz.AllAccessAuthorizationReducer{}, pr, form.AllowMaintainerEdit); err != nil {
 		if errors.Is(err, pull_service.ErrUserHasNoPermissionForAction) {
 			ctx.Error(http.StatusForbidden)
 			return

@@ -12,12 +12,13 @@ import (
 	access_model "forgejo.org/models/perm/access"
 	unit_model "forgejo.org/models/unit"
 	user_model "forgejo.org/models/user"
+	"forgejo.org/services/authz"
 )
 
 var ErrUserHasNoPermissionForAction = errors.New("user not allowed to do this action")
 
 // SetAllowEdits allow edits from maintainers to PRs
-func SetAllowEdits(ctx context.Context, doer *user_model.User, pr *issues_model.PullRequest, allow bool) error {
+func SetAllowEdits(ctx context.Context, doer *user_model.User, reducer authz.AuthorizationReducer, pr *issues_model.PullRequest, allow bool) error {
 	if doer == nil || !pr.Issue.IsPoster(doer.ID) {
 		return ErrUserHasNoPermissionForAction
 	}
@@ -26,7 +27,7 @@ func SetAllowEdits(ctx context.Context, doer *user_model.User, pr *issues_model.
 		return err
 	}
 
-	permission, err := access_model.GetUserRepoPermission(ctx, pr.HeadRepo, doer)
+	permission, err := access_model.GetUserRepoPermissionWithReducer(ctx, pr.HeadRepo, doer, reducer)
 	if err != nil {
 		return err
 	}

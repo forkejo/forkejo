@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	actions_model "forgejo.org/models/actions"
+	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
 	perm_model "forgejo.org/models/perm"
 	"forgejo.org/models/perm/access"
@@ -148,6 +149,29 @@ func TestGetUserRepoPermissionWithReducer(t *testing.T) {
 		assert.False(t, permWithReducer.CanWrite(unit.TypeCode))
 		assert.True(t, permWithReducer.CanRead(unit.TypeIssues))
 		assert.False(t, permWithReducer.CanWrite(unit.TypeIssues))
+	})
+
+	t.Run("site admin", func(t *testing.T) {
+		admin := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
+		publicRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+		privateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 2})
+
+		publicOnlyPerm, err := access.GetUserRepoPermissionWithReducer(t.Context(), publicRepo, admin, &authz.PublicReposAuthorizationReducer{})
+		require.NoError(t, err)
+		assert.False(t, publicOnlyPerm.IsAdmin())
+		assert.True(t, publicOnlyPerm.CanRead(unit.TypeCode))
+		assert.False(t, publicOnlyPerm.CanWrite(unit.TypeCode))
+		assert.True(t, admin.IsAdmin)
+
+		specificRepo, err := access.GetUserRepoPermissionWithReducer(t.Context(), privateRepo, admin, &authz.SpecificReposAuthorizationReducer{
+			ResourceRepos: []authz.RepoGetter{&auth_model.AccessTokenResourceRepo{RepoID: 2}},
+		})
+		require.NoError(t, err)
+		assert.True(t, specificRepo.IsOwner())
+
+		allAccess, err := access.GetUserRepoPermissionWithReducer(t.Context(), publicRepo, admin, &authz.AllAccessAuthorizationReducer{})
+		require.NoError(t, err)
+		assert.True(t, allAccess.IsOwner())
 	})
 }
 
