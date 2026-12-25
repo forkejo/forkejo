@@ -235,6 +235,10 @@ func checkTokenPublicOnly() func(*context.APIContext) {
 	}
 }
 
+func rejectPublicOnly() func(*context.APIContext) {
+	return checkPermission(apiv1_permissions.RejectPublicOnly)
+}
+
 func reqIssueUnlockedOrCanWrite(indexParam string) func(ctx *context.APIContext) {
 	apiv1_permissions_testhelpers.RecordSignature(apiv1_permissions.ReqIssueUnlockedOrCanWrite)
 	return func(ctx *context.APIContext) {
@@ -781,7 +785,7 @@ func Routes() *web.Route {
 				m.Combo("/{id}").Get(user.GetHook).
 					Patch(bind(api.EditHookOption{}), user.EditHook).
 					Delete(user.DeleteHook)
-			}, reqWebhooksEnabled())
+			}, reqWebhooksEnabled(), rejectPublicOnly())
 
 			m.Group("", func() {
 				m.Get("/list_blocked", user.ListBlockedUsers)

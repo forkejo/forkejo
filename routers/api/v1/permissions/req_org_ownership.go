@@ -10,6 +10,12 @@ import (
 )
 
 func ReqOrgOwnership(ctx Context) {
+	// owners reach the private repositories of a public organization
+	if ctx.PublicOnly() {
+		ctx.Error(http.StatusForbidden, "reqOrgOwnership", "organization ownership is not available for public-only tokens")
+		return
+	}
+
 	if IsUserSiteAdmin(ctx) {
 		return
 	}

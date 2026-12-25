@@ -6,6 +6,7 @@ package tests
 import (
 	"testing"
 
+	auth_model "forgejo.org/models/auth"
 	org_model "forgejo.org/models/organization"
 	user_model "forgejo.org/models/user"
 	apiv1_permissions "forgejo.org/routers/api/v1/permissions"
@@ -35,6 +36,17 @@ var _ = registerFunctionTest(apiv1_permissions.ReqOrgOwnership, functionTest{
 				SetDoer().
 				SetDoerAdmin(true),
 			),
+		},
+		{
+			// fail because the token of the owner is limited to public resources
+			data: newTestData(map[string]string{
+				"org":    "ReqOrgOwnershipOrg",
+				"setOrg": "true",
+			}, newSharedData().
+				SetDoer().
+				SetDoerScope(string(auth_model.AccessTokenScopePublicOnly)),
+			),
+			error: "not available for public-only tokens",
 		},
 		{
 			// fail because the doer is not the owner of the org
