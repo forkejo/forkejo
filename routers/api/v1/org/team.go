@@ -96,8 +96,9 @@ func ListUserTeams(ctx *context.APIContext) {
 	//     "$ref": "#/responses/forbidden"
 
 	teams, count, err := organization.SearchTeam(ctx, &organization.SearchTeamOptions{
-		ListOptions: utils.GetListOptions(ctx),
-		UserID:      ctx.Doer().ID,
+		ListOptions:    utils.GetListOptions(ctx),
+		UserID:         ctx.Doer().ID,
+		PublicOrgsOnly: ctx.PublicOnly(),
 	})
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, "GetUserTeams", err)

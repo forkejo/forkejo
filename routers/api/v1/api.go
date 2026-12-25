@@ -466,8 +466,11 @@ func orgTeamAssignment(ctx *context.APIContext) {
 		} else {
 			ctx.Error(http.StatusInternalServerError, "GetTeamById", err)
 		}
+	} else if org, err := organization.GetOrgByID(ctx, team.OrgID); err != nil {
+		ctx.Error(http.StatusInternalServerError, "GetOrgByID", err)
 	} else {
 		ctx.Org().Team = team
+		ctx.Org().Organization = org
 	}
 }
 
