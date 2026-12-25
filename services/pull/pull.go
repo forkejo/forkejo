@@ -496,6 +496,23 @@ func PushToBaseRepo(ctx context.Context, pr *issues_model.PullRequest) (err erro
 // UpdateRef update refs/pull/id/head directly for agit flow pull request
 func UpdateRef(ctx context.Context, pr *issues_model.PullRequest) (err error) {
 	log.Trace("UpdateRef[%d]: upgate pull request ref in base repo '%s'", pr.ID, pr.GetGitRefName())
+	defer pullWorkingPool.Lock(fmt.Sprint(pr.ID))()
+
+	current, err := issues_model.GetPullRequestByID(ctx, pr.ID)
+	if err != nil {
+		return err
+	}
+	if current.HasMerged {
+		return models.ErrPullRequestHasMerged{
+			ID:         current.ID,
+			IssueID:    current.IssueID,
+			HeadRepoID: current.HeadRepoID,
+			BaseRepoID: current.BaseRepoID,
+			HeadBranch: current.HeadBranch,
+			BaseBranch: current.BaseBranch,
+		}
+	}
+
 	if err := pr.LoadBaseRepo(ctx); err != nil {
 		log.Error("Unable to load base repository for PR[%d] Error: %v", pr.ID, err)
 		return err
