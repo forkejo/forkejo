@@ -28,6 +28,7 @@ type FindOrgOptions struct {
 	UserID         int64
 	IncludeLimited bool
 	IncludePrivate bool
+	PublicOrgsOnly bool
 }
 
 func queryUserOrgIDs(userID int64, includePrivate bool) *builder.Builder {
@@ -42,6 +43,9 @@ func (opts FindOrgOptions) ToConds() builder.Cond {
 	var cond builder.Cond = builder.Eq{"`user`.`type`": user_model.UserTypeOrganization}
 	if opts.UserID > 0 {
 		cond = cond.And(builder.In("`user`.`id`", queryUserOrgIDs(opts.UserID, opts.IncludePrivate)))
+	}
+	if opts.PublicOrgsOnly {
+		cond = cond.And(builder.Eq{"`user`.visibility": structs.VisibleTypePublic})
 	}
 	if !opts.IncludePrivate {
 		if !opts.IncludeLimited {

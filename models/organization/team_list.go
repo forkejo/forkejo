@@ -11,6 +11,7 @@ import (
 	"forgejo.org/models/perm"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unit"
+	"forgejo.org/modules/structs"
 
 	"xorm.io/builder"
 )
@@ -47,10 +48,11 @@ func (t TeamList) UnitMaxAccess(tp unit.Type) perm.AccessMode {
 // SearchTeamOptions holds the search options
 type SearchTeamOptions struct {
 	db.ListOptions
-	UserID      int64
-	Keyword     string
-	OrgID       int64
-	IncludeDesc bool
+	UserID         int64
+	Keyword        string
+	OrgID          int64
+	IncludeDesc    bool
+	PublicOrgsOnly bool
 }
 
 func (opts *SearchTeamOptions) toCond() builder.Cond {
@@ -71,6 +73,10 @@ func (opts *SearchTeamOptions) toCond() builder.Cond {
 
 	if opts.UserID > 0 {
 		cond = cond.And(builder.Eq{"team_user.uid": opts.UserID})
+	}
+
+	if opts.PublicOrgsOnly {
+		cond = cond.And(builder.In("`team`.org_id", builder.Select("id").From("`user`").Where(builder.Eq{"visibility": structs.VisibleTypePublic})))
 	}
 
 	return cond
