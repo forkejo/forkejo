@@ -440,6 +440,10 @@ func CreatePullRequest(ctx *context.APIContext) {
 		return
 	}
 
+	if !ctx.Repo().CanWrite(unit.TypePullRequests) {
+		form.Assignee, form.Assignees, form.Labels, form.Milestone, form.Deadline = "", nil, nil, 0, nil
+	}
+
 	var (
 		repo        = ctx.Repo().Repository
 		labelIDs    []int64
@@ -681,7 +685,7 @@ func EditPullRequest(ctx *context.APIContext) {
 	}
 
 	// Update or remove deadline if set
-	if form.Deadline != nil || form.RemoveDeadline != nil {
+	if (form.Deadline != nil || form.RemoveDeadline != nil) && ctx.Repo().CanWrite(unit.TypePullRequests) {
 		var deadlineUnix timeutil.TimeStamp
 		if (form.RemoveDeadline == nil || !*form.RemoveDeadline) && !form.Deadline.IsZero() {
 			deadline := time.Date(form.Deadline.Year(), form.Deadline.Month(), form.Deadline.Day(),
