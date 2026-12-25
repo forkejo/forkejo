@@ -13,8 +13,10 @@
 							<div class="title_wip_desc" data-wip-prefixes="{{JsonUtils.EncodeToString .PullRequestWorkInProgressPrefixes}}">{{ctx.Locale.Tr "repo.pulls.title_wip_desc" (index .PullRequestWorkInProgressPrefixes 0)}}</div>
 						{{end}}
 					</div>
-					{{if .Fields}}
+					{{if .TemplateFile}}
 						<input type="hidden" name="template-file" value="{{.TemplateFile}}">
+					{{end}}
+					{{if .Fields}}
 						{{range .Fields}}
 							{{if eq .Type "input"}}
 								{{template "repo/issue/fields/input" dict "Context" $.Context "item" .}}
