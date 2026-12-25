@@ -39,12 +39,12 @@
 //	     type: apiKey
 //	     name: sudo
 //	     in: query
-//	     description: Sudo API request as the user provided as the key. Admin privileges are required.
+//	     description: Sudo API request as the user provided as the key. Admin privileges are required, and tokens need the admin scope.
 //	SudoHeader:
 //	     type: apiKey
 //	     name: Sudo
 //	     in: header
-//	     description: Sudo API request as the user provided as the key. Admin privileges are required.
+//	     description: Sudo API request as the user provided as the key. Admin privileges are required, and tokens need the admin scope.
 //	TOTPHeader:
 //	     type: apiKey
 //	     name: X-FORGEJO-OTP
@@ -102,6 +102,11 @@ func sudo() func(ctx *context.APIContext) {
 
 		if len(sudo) > 0 {
 			if ctx.IsSigned() && ctx.IsUserSiteAdmin() {
+				context.CheckRuntimeDeterminedScope(ctx, auth_model.AccessTokenScopeCategoryAdmin, requiredScopeLevel(ctx), "token requires the admin scope to sudo")
+				if ctx.Written() {
+					return
+				}
+
 				user, err := user_model.GetUserByName(ctx, sudo)
 				if err != nil {
 					if user_model.IsErrUserNotExist(err) {
