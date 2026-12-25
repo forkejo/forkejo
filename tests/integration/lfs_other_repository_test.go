@@ -5,6 +5,7 @@ package integration
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,6 +25,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 func TestLFSObjectOfOtherRepository(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
@@ -92,6 +97,20 @@ func TestLFSObjectOfOtherRepository(t *testing.T) {
 			assert.Empty(t, batch(t, lfs.Pointer{Oid: oid, Size: int64(len(content))}, tt.authenticate).Actions)
 		})
 	}
+
+	t.Run("Failed upload during another one", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+		content := []byte("concurrent uploads")
+		oid := storeObjectInRepo(t, 2, &content)
+		authenticate := basic("user2", userPassword)
+		req := NewRequestWithBody(t, "PUT", fmt.Sprintf("/user2/repo1.git/info/lfs/objects/%s/%d", oid, len(content)), readerFunc(func([]byte) (int, error) {
+			upload(t, oid, len(content), string(content), authenticate, http.StatusOK)
+			return 0, io.EOF
+		}))
+		authenticate(req)
+		MakeRequest(t, req, http.StatusUnprocessableEntity)
+		unittest.AssertExistsAndLoadBean(t, &git_model.LFSMetaObject{RepositoryID: 1, Pointer: lfs.Pointer{Oid: oid}})
+	})
 
 	t.Run("Size limit", func(t *testing.T) {
 		defer tests.PrintCurrentTest(t)()
