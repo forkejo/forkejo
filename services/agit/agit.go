@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"forgejo.org/models"
 	issues_model "forgejo.org/models/issues"
 	repo_model "forgejo.org/models/repo"
 	user_model "forgejo.org/models/user"
@@ -274,6 +275,14 @@ func procReceivePullRequest(ctx context.Context,
 	// Set the new commit as reference of the pull request.
 	pr.HeadCommitID = newCommitID
 	if err = pull_service.UpdateRef(ctx, pr); err != nil {
+		if models.IsErrPullRequestHasMerged(err) {
+			return &private.HookProcReceiveRefResult{
+				OriginalRef: refFullName,
+				OldOID:      oldCommitID,
+				NewOID:      newCommitID,
+				Err:         "The pull request is already merged",
+			}, nil
+		}
 		return nil, fmt.Errorf("failed to update the reference of the pull request: %w", err)
 	}
 
