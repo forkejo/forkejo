@@ -1,4 +1,4 @@
-{{if and $.root.SignedUserID (not $.Repository.IsArchived)}}
+{{if and $.root.SignedUserID (not $.Repository.IsArchived) (not $.root.IsLockedForDoer)}}
 	<form class="ui form {{if $.hidden}}tw-hidden comment-form tw-mt-2{{end}}" action="{{$.root.Issue.Link}}/files/reviews/comments" method="post">
 		<input type="hidden" name="origin" value="{{if $.root.PageIsPullFiles}}diff{{else}}timeline{{end}}">
 		<input type="hidden" name="before_commit_id" value="{{$.root.BeforeCommitID}}">

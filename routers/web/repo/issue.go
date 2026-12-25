@@ -2139,6 +2139,7 @@ func ViewIssue(ctx *context.Context) {
 	ctx.Data["SignInLink"] = setting.AppSubURL + "/user/login?redirect_to=" + url.QueryEscape(ctx.Data["Link"].(string))
 	ctx.Data["IsIssuePoster"] = ctx.IsSigned && issue.IsPoster(ctx.Doer.ID)
 	ctx.Data["HasIssuesOrPullsWritePermission"] = ctx.Repo.CanWriteIssuesOrPulls(issue.IsPull)
+	ctx.Data["IsLockedForDoer"] = issue_service.IsLockedForDoer(issue, ctx.Repo.Permission)
 	ctx.Data["HasProjectsWritePermission"] = ctx.Repo.CanWrite(unit.TypeProjects)
 	ctx.Data["IsRepoAdmin"] = ctx.IsSigned && (ctx.Repo.IsAdmin() || ctx.Doer.IsAdmin)
 	ctx.Data["LockReasons"] = setting.Repository.Issue.LockReasons
@@ -2335,6 +2336,10 @@ func UpdateIssueTitle(ctx *context.Context) {
 		ctx.Error(http.StatusForbidden)
 		return
 	}
+	if issue_service.IsLockedForDoer(issue, ctx.Repo.Permission) {
+		ctx.Error(http.StatusForbidden, ctx.Locale.TrString("discussion.locked"))
+		return
+	}
 	title := ctx.FormTrim("title")
 	if util.IsEmptyString(title) {
 		ctx.Error(http.StatusBadRequest, "Title cannot be empty or spaces")
@@ -2373,6 +2378,10 @@ func UpdateIssueRef(ctx *context.Context) {
 		ctx.Error(http.StatusForbidden)
 		return
 	}
+	if issue_service.IsLockedForDoer(issue, ctx.Repo.Permission) {
+		ctx.Error(http.StatusForbidden, ctx.Locale.TrString("discussion.locked"))
+		return
+	}
 
 	ref := ctx.FormTrim("ref")
 
@@ -2395,6 +2404,10 @@ func UpdateIssueContent(ctx *context.Context) {
 
 	if !ctx.IsSigned || (ctx.Doer.ID != issue.PosterID && !ctx.Repo.CanWriteIssuesOrPulls(issue.IsPull)) {
 		ctx.Error(http.StatusForbidden)
+		return
+	}
+	if issue_service.IsLockedForDoer(issue, ctx.Repo.Permission) {
+		ctx.JSONError(ctx.Tr("discussion.locked"))
 		return
 	}
 
@@ -3371,6 +3384,10 @@ func UpdateCommentContent(ctx *context.Context) {
 		ctx.Error(http.StatusForbidden)
 		return
 	}
+	if issue_service.IsLockedForDoer(comment.Issue, ctx.Repo.Permission) {
+		ctx.JSONError(ctx.Tr("discussion.locked"))
+		return
+	}
 
 	if !comment.Type.HasContentSupport() {
 		ctx.Error(http.StatusNoContent)
@@ -3449,6 +3466,10 @@ func DeleteComment(ctx *context.Context) {
 		ctx.Error(http.StatusNoContent)
 		return
 	}
+	if issue_service.IsLockedForDoer(comment.Issue, ctx.Repo.Permission) {
+		ctx.Error(http.StatusForbidden, ctx.Locale.TrString("discussion.locked"))
+		return
+	}
 
 	if err = issue_service.DeleteComment(ctx, ctx.Doer, comment); err != nil {
 		ctx.ServerError("DeleteComment", err)
@@ -3486,6 +3507,10 @@ func ChangeIssueReaction(ctx *context.Context) {
 		}
 
 		ctx.Error(http.StatusForbidden)
+		return
+	}
+	if issue_service.IsLockedForDoer(issue, ctx.Repo.Permission) {
+		ctx.Error(http.StatusForbidden, ctx.Locale.TrString("discussion.locked"))
 		return
 	}
 
@@ -3587,6 +3612,10 @@ func ChangeCommentReaction(ctx *context.Context) {
 		}
 
 		ctx.Error(http.StatusForbidden)
+		return
+	}
+	if issue_service.IsLockedForDoer(comment.Issue, ctx.Repo.Permission) {
+		ctx.Error(http.StatusForbidden, ctx.Locale.TrString("discussion.locked"))
 		return
 	}
 
