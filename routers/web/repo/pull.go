@@ -55,6 +55,7 @@ import (
 	"forgejo.org/services/context/upload"
 	"forgejo.org/services/forms"
 	"forgejo.org/services/gitdiff"
+	issue_service "forgejo.org/services/issue"
 	notify_service "forgejo.org/services/notify"
 	pull_service "forgejo.org/services/pull"
 	repo_service "forgejo.org/services/repository"
@@ -357,6 +358,7 @@ func getPullInfo(ctx *context.Context) (issue *issues_model.Issue, ok bool) {
 	}
 	ctx.Data["Title"] = fmt.Sprintf("#%d - %s", issue.Index, emoji.ReplaceAliases(issue.Title))
 	ctx.Data["Issue"] = issue
+	ctx.Data["IsLockedForDoer"] = issue_service.IsLockedForDoer(issue, ctx.Repo.Permission)
 
 	if setting.Other.EnableFeed {
 		ctx.Data["EnableFeed"] = true
@@ -1932,6 +1934,10 @@ func UpdatePullRequestTarget(ctx *context.Context) {
 
 	if !ctx.IsSigned || (!issue.IsPoster(ctx.Doer.ID) && !ctx.Repo.CanWriteIssuesOrPulls(issue.IsPull)) {
 		ctx.Error(http.StatusForbidden)
+		return
+	}
+	if issue_service.IsLockedForDoer(issue, ctx.Repo.Permission) {
+		ctx.Error(http.StatusForbidden, ctx.Locale.TrString("discussion.locked"))
 		return
 	}
 
