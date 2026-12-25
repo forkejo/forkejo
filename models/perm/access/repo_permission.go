@@ -170,6 +170,13 @@ func GetActionRepoPermission(ctx context.Context, repo *repo_model.Repository, t
 // GetUserRepoPermission returns the user permissions to the repository, where the user's permissions may be
 // artificially restricted by a an authorization reducer.
 func GetUserRepoPermissionWithReducer(ctx context.Context, repo *repo_model.Repository, user *user_model.User, reducer authz.AuthorizationReducer) (Permission, error) {
+	// public-only credentials of site admins don't carry their access to all repositories
+	if _, publicOnly := reducer.(*authz.PublicReposAuthorizationReducer); publicOnly && user != nil && user.IsAdmin {
+		ordinaryUser := *user
+		ordinaryUser.IsAdmin = false
+		user = &ordinaryUser
+	}
+
 	perm, err := GetUserRepoPermission(ctx, repo, user)
 	if err != nil {
 		return perm, err

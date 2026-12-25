@@ -10,9 +10,11 @@ import (
 
 	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/perm"
+	access_model "forgejo.org/models/perm/access"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unit"
 	"forgejo.org/modules/log"
+	"forgejo.org/services/authz"
 )
 
 // RequireRepoAdmin returns a middleware for requiring repository admin permission
@@ -138,6 +140,21 @@ func RequireRepoDelegateActionTrust() func(ctx *Context) {
 
 func CheckRepoDelegateActionTrust(ctx *Context) bool {
 	return ctx.Repo.IsAdmin() || (ctx.IsSigned && ctx.Doer.IsAdmin) || ctx.Repo.CanWrite(unit.TypeActions)
+}
+
+// GetRepoPermission returns the permission of the doer for the repository. Public-only credentials of site admins don't
+// carry their access to all repositories. Use CheckRepoScopedToken for the other limits of the credentials.
+func GetRepoPermission(ctx *Context, repo *repo_model.Repository) (access_model.Permission, error) {
+	if hasScope, scope := ctx.Authentication.Scope().Get(); hasScope && ctx.IsSigned && ctx.Doer.IsAdmin {
+		publicOnly, err := scope.PublicOnly()
+		if err != nil {
+			return access_model.Permission{}, err
+		}
+		if publicOnly {
+			return access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer, &authz.PublicReposAuthorizationReducer{})
+		}
+	}
+	return access_model.GetUserRepoPermission(ctx, repo, ctx.Doer)
 }
 
 // CheckRepoScopedToken check whether personal access token has repo scope
