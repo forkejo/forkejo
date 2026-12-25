@@ -90,7 +90,7 @@ func TestAPISudoUser(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 	adminUsername := "user1"
 	normalUsername := "user2"
-	token := getUserToken(t, adminUsername, auth_model.AccessTokenScopeReadUser)
+	token := getUserToken(t, adminUsername, auth_model.AccessTokenScopeReadUser, auth_model.AccessTokenScopeReadAdmin)
 
 	req := NewRequest(t, "GET", fmt.Sprintf("/api/v1/user?sudo=%s", normalUsername)).
 		AddTokenAuth(token)
@@ -120,18 +120,18 @@ func TestAPISudoUserAuthorizationReducer(t *testing.T) {
 	}
 
 	t.Run("all access token", func(t *testing.T) {
-		allToken := getTokenForLoggedInUser(t, session, auth_model.AccessTokenScopeReadUser)
+		allToken := getTokenForLoggedInUser(t, session, auth_model.AccessTokenScopeReadUser, auth_model.AccessTokenScopeReadAdmin)
 		test(t, allToken, http.StatusOK)
 	})
 
 	t.Run("public-only access token", func(t *testing.T) {
-		publicOnlyToken := getTokenForLoggedInUser(t, session, auth_model.AccessTokenScopePublicOnly, auth_model.AccessTokenScopeReadUser)
+		publicOnlyToken := getTokenForLoggedInUser(t, session, auth_model.AccessTokenScopePublicOnly, auth_model.AccessTokenScopeReadUser, auth_model.AccessTokenScopeReadAdmin)
 		test(t, publicOnlyToken, http.StatusForbidden)
 	})
 
 	t.Run("specific repo access token", func(t *testing.T) {
 		repo2OnlyToken := createFineGrainedRepoAccessToken(t, adminUsername,
-			[]auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadUser},
+			[]auth_model.AccessTokenScope{auth_model.AccessTokenScopeReadUser, auth_model.AccessTokenScopeReadAdmin},
 			[]int64{2},
 		)
 		test(t, repo2OnlyToken, http.StatusForbidden)
