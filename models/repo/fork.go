@@ -97,9 +97,13 @@ func GetUserForkLax(ctx context.Context, baseRepo *Repository, userID int64) (*R
 	return &forkedRepo, nil
 }
 
-// GetForks returns all the forks of the repository that are visible to the user.
-func GetForks(ctx context.Context, repo *Repository, user *user_model.User, listOptions db.ListOptions) ([]*Repository, int64, error) {
-	sess := db.GetEngine(ctx).Where(AccessibleRepositoryCondition(user, unit.TypeInvalid))
+// GetForks returns all the forks of the repository that are visible to the user and, if there is one, to the reducer.
+func GetForks(ctx context.Context, repo *Repository, user *user_model.User, reducer RepositoryAuthorizationReducer, listOptions db.ListOptions) ([]*Repository, int64, error) {
+	cond := AccessibleRepositoryCondition(user, unit.TypeInvalid)
+	if reducer != nil {
+		cond = cond.And(reducer.RepoReadAccessFilter())
+	}
+	sess := db.GetEngine(ctx).Where(cond)
 
 	var forks []*Repository
 	if listOptions.Page == 0 {
