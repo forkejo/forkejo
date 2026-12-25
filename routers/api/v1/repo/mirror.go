@@ -380,7 +380,7 @@ func CreatePushMirror(ctx *context.APIContext, mirrorOption *api.CreatePushMirro
 
 	address, err := forms.ParseRemoteAddr(mirrorOption.RemoteAddress, mirrorOption.RemoteUsername, mirrorOption.RemotePassword)
 	if err == nil {
-		err = migrations_allowlist.IsPushMirrorURLAllowed(address, ctx.User())
+		err = migrations_allowlist.IsPushMirrorURLAllowed(address, ctx.Doer())
 	}
 	if err != nil {
 		HandleRemoteAddressError(ctx, err)
