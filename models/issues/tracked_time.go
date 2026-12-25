@@ -328,10 +328,10 @@ func deleteTime(ctx context.Context, t *TrackedTime) error {
 	return err
 }
 
-// GetTrackedTimeByID returns raw TrackedTime without loading attributes by id
-func GetTrackedTimeByID(ctx context.Context, id int64) (*TrackedTime, error) {
+// GetTrackedTimeByID returns raw TrackedTime of the issue without loading attributes by id
+func GetTrackedTimeByID(ctx context.Context, issueID, id int64) (*TrackedTime, error) {
 	time := new(TrackedTime)
-	has, err := db.GetEngine(ctx).ID(id).Get(time)
+	has, err := db.GetEngine(ctx).ID(id).Where("issue_id = ?", issueID).Get(time)
 	if err != nil {
 		return nil, err
 	} else if !has {
