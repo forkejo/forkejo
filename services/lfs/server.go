@@ -22,7 +22,6 @@ import (
 	auth_model "forgejo.org/models/auth"
 	git_model "forgejo.org/models/git"
 	"forgejo.org/models/perm"
-	access_model "forgejo.org/models/perm/access"
 	quota_model "forgejo.org/models/quota"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unit"
@@ -580,10 +579,9 @@ func authenticate(ctx *context.Context, repository *repo_model.Repository, requi
 		return accessMode <= perm.AccessModeWrite
 	}
 
-	// ctx.IsSigned is unnecessary here, this will be checked in perm.CanAccess. Usage of ctx.Authentication.Reducer()
-	// or .Scope() is also unnecessary here in `authenticate` -- context.CheckRepoScopedToken is used after
-	// authentication to provide authorization checks.
-	repoPerm, err := access_model.GetUserRepoPermission(ctx, repository, ctx.Doer)
+	// ctx.IsSigned is unnecessary here, this will be checked in perm.CanAccess. GetRepoPermission only handles
+	// public-only credentials of site admins, context.CheckRepoScopedToken checks the other limits after authentication.
+	repoPerm, err := context.GetRepoPermission(ctx, repository)
 	if err != nil {
 		log.Error("Unable to GetUserRepoPermission for user %-v in repo %-v Error: %v", ctx.Doer, repository, err)
 		return false

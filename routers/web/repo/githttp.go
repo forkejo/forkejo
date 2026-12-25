@@ -184,8 +184,9 @@ func httpBase(ctx *context.Context) *serviceHandler {
 		}
 
 		if repoExist {
-			if !isWiki {
-				// Because of special ref "refs/for" .. , need delay write permission check
+			if !isWiki && !ctx.Doer.IsAdmin {
+				// Because of special ref "refs/for" .. , need delay write permission check.
+				// Site admins can write to every repository, unless their credentials are public-only.
 				accessMode = perm.AccessModeRead
 			}
 
@@ -209,7 +210,7 @@ func httpBase(ctx *context.Context) *serviceHandler {
 
 				environ = append(environ, fmt.Sprintf("%s=%d", repo_module.EnvActionPerm, p.AccessMode))
 			} else {
-				p, err := access_model.GetUserRepoPermission(ctx, repo, ctx.Doer)
+				p, err := context.GetRepoPermission(ctx, repo)
 				if err != nil {
 					ctx.ServerError("GetUserRepoPermission", err)
 					return nil
