@@ -25,11 +25,13 @@
 			{{end}}
 
 			{{if and .ctxData.IsSigned (not .ctxData.Repository.IsArchived)}}
-				<li>
-					<button type="button" class="quote-reply{{if .diff}} quote-reply-diff{{end}}" data-target="{{.item.HashTag}}-content" data-author="{{.item.Poster.Name}}" data-reference-url="{{$referenceUrl}}" data-context="{{.ctxData.Repository.Link}}">
-						{{ctx.Locale.Tr "repo.issues.context.quote_reply"}}
-					</button>
-				</li>
+				{{if not .ctxData.IsLockedForDoer}}
+					<li>
+						<button type="button" class="quote-reply{{if .diff}} quote-reply-diff{{end}}" data-target="{{.item.HashTag}}-content" data-author="{{.item.Poster.Name}}" data-reference-url="{{$referenceUrl}}" data-context="{{.ctxData.Repository.Link}}">
+							{{ctx.Locale.Tr "repo.issues.context.quote_reply"}}
+						</button>
+					</li>
+				{{end}}
 
 				{{if not .ctxData.UnitIssuesGlobalDisabled}}
 					<li>
@@ -39,7 +41,7 @@
 					</li>
 				{{end}}
 
-				{{if or .ctxData.Permission.IsAdmin .IsCommentPoster .ctxData.HasIssuesOrPullsWritePermission}}
+				{{if and (or .ctxData.Permission.IsAdmin .IsCommentPoster .ctxData.HasIssuesOrPullsWritePermission) (not .ctxData.IsLockedForDoer)}}
 					<hr>
 					<li>
 						<button type="button" class="edit-content">

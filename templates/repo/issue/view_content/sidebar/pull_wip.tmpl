@@ -1,4 +1,4 @@
-{{if and (or .HasIssuesOrPullsWritePermission .IsIssuePoster) (not .HasMerged) (not .Issue.IsClosed)}}
+{{if and (or .HasIssuesOrPullsWritePermission .IsIssuePoster) (not .IsLockedForDoer) (not .HasMerged) (not .Issue.IsClosed)}}
 	<div class="toggle-wip" data-title="{{.Issue.Title}}" data-wip-prefixes="{{JsonUtils.EncodeToString .PullRequestWorkInProgressPrefixes}}" data-update-url="{{.Issue.Link}}/title">
 		<a class="muted">
 			{{if .IsPullWorkInProgress}}

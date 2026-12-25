@@ -21,6 +21,7 @@ import (
 	"forgejo.org/services/context"
 	"forgejo.org/services/context/upload"
 	"forgejo.org/services/forms"
+	issue_service "forgejo.org/services/issue"
 	pull_service "forgejo.org/services/pull"
 	files_service "forgejo.org/services/repository/files"
 )
@@ -79,6 +80,10 @@ func CreateCodeComment(ctx *context.Context) {
 		return
 	}
 	if !issue.IsPull {
+		return
+	}
+	if issue_service.IsLockedForDoer(issue, ctx.Repo.Permission) {
+		ctx.Error(http.StatusForbidden, ctx.Locale.TrString("repo.issues.comment_on_locked"))
 		return
 	}
 
@@ -233,6 +238,7 @@ func renderConversation(ctx *context.Context, comment *issues_model.Comment, ori
 		return
 	}
 	ctx.Data["Issue"] = comment.Issue
+	ctx.Data["IsLockedForDoer"] = issue_service.IsLockedForDoer(comment.Issue, ctx.Repo.Permission)
 	if err = comment.Issue.LoadPullRequest(ctx); err != nil {
 		ctx.ServerError("comment.Issue.LoadPullRequest", err)
 		return
@@ -369,6 +375,10 @@ func SubmitReview(ctx *context.Context) {
 		return
 	}
 	if !issue.IsPull {
+		return
+	}
+	if issue_service.IsLockedForDoer(issue, ctx.Repo.Permission) {
+		ctx.JSONError(ctx.Tr("repo.issues.comment_on_locked"))
 		return
 	}
 	if ctx.HasError() {

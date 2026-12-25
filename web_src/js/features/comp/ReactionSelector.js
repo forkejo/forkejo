@@ -15,6 +15,8 @@ export function initCompReactionSelector($parent) {
       data: new URLSearchParams({content: reactionContent}),
     });
 
+    if (!res.ok) return;
+
     const data = await res.json();
     if (data && (data.html || data.empty)) {
       const $content = $(this).closest('.content');

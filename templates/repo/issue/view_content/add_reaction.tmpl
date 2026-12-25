@@ -1,4 +1,4 @@
-{{if .ctxData.IsSigned}}
+{{if and .ctxData.IsSigned (not .ctxData.IsLockedForDoer)}}
 <div class="item action ui dropdown jump pointing top right select-reaction" data-action-url="{{.ActionURL}}" aria-label="{{ctx.Locale.Tr "repo.issues.reaction.add"}}">
 	<a class="add-reaction muted">
 		{{svg "octicon-smiley"}}

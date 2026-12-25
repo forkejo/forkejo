@@ -1064,7 +1064,7 @@ func Routes() *web.Route {
 					}, reqToken(), mustNotBeArchived(), reqValidCommentID("id"))
 					m.Group("/{index}", func() {
 						m.Combo("").Get(repo.GetPullRequest).
-							Patch(reqToken(), bind(api.EditPullRequestOption{}), repo.EditPullRequest)
+							Patch(reqToken(), reqIssueUnlockedOrCanWrite("index"), bind(api.EditPullRequestOption{}), repo.EditPullRequest)
 						m.Get(".{diffType:diff|patch}", repo.DownloadPullDiffOrPatch)
 						m.Post("/update", reqToken(), context.EnforceQuotaAPI(quota_model.LimitSubjectSizeGitAll, context.QuotaTargetRepo), repo.UpdatePullRequest)
 						m.Get("/commits", repo.GetPullRequestCommits)
@@ -1076,20 +1076,20 @@ func Routes() *web.Route {
 						m.Group("/reviews", func() {
 							m.Combo("").
 								Get(repo.ListPullReviews).
-								Post(reqToken(), bind(api.CreatePullReviewOptions{}), repo.CreatePullReview)
+								Post(reqToken(), reqIssueUnlockedOrCanWrite("index"), bind(api.CreatePullReviewOptions{}), repo.CreatePullReview)
 							m.Group("/{id}", func() {
 								m.Combo("").
 									Get(repo.GetPullReview).
-									Delete(reqToken(), repo.DeletePullReview).
-									Post(reqToken(), bind(api.SubmitPullReviewOptions{}), repo.SubmitPullReview)
+									Delete(reqToken(), reqIssueUnlockedOrCanWrite("index"), repo.DeletePullReview).
+									Post(reqToken(), reqIssueUnlockedOrCanWrite("index"), bind(api.SubmitPullReviewOptions{}), repo.SubmitPullReview)
 								m.Group("/comments", func() {
 									m.Combo("").
 										Get(repo.GetPullReviewComments).
-										Post(reqToken(), bind(api.CreatePullReviewCommentOptions{}), repo.CreatePullReviewComment)
+										Post(reqToken(), reqIssueUnlockedOrCanWrite("index"), bind(api.CreatePullReviewCommentOptions{}), repo.CreatePullReviewComment)
 									m.Group("/{comment}", func() {
 										m.Combo("").
 											Get(repo.GetPullReviewComment).
-											Delete(reqToken(), repo.DeletePullReviewComment)
+											Delete(reqToken(), reqCommentIssueUnlockedOrCanWrite("comment"), repo.DeletePullReviewComment)
 									}, reqValidCommentID("comment"))
 								})
 								m.Post("/dismissals", reqToken(), bind(api.DismissPullReviewOptions{}), repo.DismissPullReview)
@@ -1195,8 +1195,8 @@ func Routes() *web.Route {
 						m.Group("/{id}", func() {
 							m.Combo("").
 								Get(repo.GetIssueComment).
-								Patch(mustNotBeArchived(), reqToken(), bind(api.EditIssueCommentOption{}), repo.EditIssueComment).
-								Delete(reqToken(), repo.DeleteIssueComment)
+								Patch(mustNotBeArchived(), reqToken(), reqCommentIssueUnlockedOrCanWrite("id"), bind(api.EditIssueCommentOption{}), repo.EditIssueComment).
+								Delete(reqToken(), reqCommentIssueUnlockedOrCanWrite("id"), repo.DeleteIssueComment)
 							m.Combo("/reactions").
 								Get(repo.GetIssueCommentReactions).
 								Post(reqToken(), reqCommentIssueUnlockedOrCanWrite("id"), bind(api.EditReactionOption{}), repo.PostIssueCommentReaction).
@@ -1204,11 +1204,11 @@ func Routes() *web.Route {
 							m.Group("/assets", func() {
 								m.Combo("").
 									Get(repo.ListIssueCommentAttachments).
-									Post(reqToken(), mustNotBeArchived(), context.EnforceQuotaAPI(quota_model.LimitSubjectSizeAssetsAttachmentsIssues, context.QuotaTargetRepo), repo.CreateIssueCommentAttachment)
+									Post(reqToken(), mustNotBeArchived(), reqCommentIssueUnlockedOrCanWrite("id"), context.EnforceQuotaAPI(quota_model.LimitSubjectSizeAssetsAttachmentsIssues, context.QuotaTargetRepo), repo.CreateIssueCommentAttachment)
 								m.Combo("/{attachment_id}").
 									Get(repo.GetIssueCommentAttachment).
-									Patch(reqToken(), mustNotBeArchived(), bind(api.EditAttachmentOptions{}), repo.EditIssueCommentAttachment).
-									Delete(reqToken(), mustNotBeArchived(), repo.DeleteIssueCommentAttachment)
+									Patch(reqToken(), mustNotBeArchived(), reqCommentIssueUnlockedOrCanWrite("id"), bind(api.EditAttachmentOptions{}), repo.EditIssueCommentAttachment).
+									Delete(reqToken(), mustNotBeArchived(), reqCommentIssueUnlockedOrCanWrite("id"), repo.DeleteIssueCommentAttachment)
 							}, mustEnableAttachments())
 						}, reqValidCommentID("id"))
 					})
@@ -1219,7 +1219,7 @@ func Routes() *web.Route {
 						m.Group("/comments", func() {
 							m.Combo("").Get(repo.ListIssueComments).
 								Post(reqToken(), mustNotBeArchived(), reqIssueUnlockedOrCanWrite("index"), bind(api.CreateIssueCommentOption{}), repo.CreateIssueComment)
-							m.Combo("/{id}", reqToken(), reqValidCommentID("id")).Patch(bind(api.EditIssueCommentOption{}), repo.EditIssueCommentDeprecated).
+							m.Combo("/{id}", reqToken(), reqValidCommentID("id"), reqCommentIssueUnlockedOrCanWrite("id")).Patch(bind(api.EditIssueCommentOption{}), repo.EditIssueCommentDeprecated).
 								Delete(repo.DeleteIssueCommentDeprecated)
 						})
 						m.Get("/timeline", repo.ListIssueCommentsAndTimeline)
@@ -1256,11 +1256,11 @@ func Routes() *web.Route {
 						m.Group("/assets", func() {
 							m.Combo("").
 								Get(repo.ListIssueAttachments).
-								Post(reqToken(), mustNotBeArchived(), context.EnforceQuotaAPI(quota_model.LimitSubjectSizeAssetsAttachmentsIssues, context.QuotaTargetRepo), repo.CreateIssueAttachment)
+								Post(reqToken(), mustNotBeArchived(), reqIssueUnlockedOrCanWrite("index"), context.EnforceQuotaAPI(quota_model.LimitSubjectSizeAssetsAttachmentsIssues, context.QuotaTargetRepo), repo.CreateIssueAttachment)
 							m.Combo("/{attachment_id}").
 								Get(repo.GetIssueAttachment).
-								Patch(reqToken(), mustNotBeArchived(), bind(api.EditAttachmentOptions{}), repo.EditIssueAttachment).
-								Delete(reqToken(), mustNotBeArchived(), repo.DeleteIssueAttachment)
+								Patch(reqToken(), mustNotBeArchived(), reqIssueUnlockedOrCanWrite("index"), bind(api.EditAttachmentOptions{}), repo.EditIssueAttachment).
+								Delete(reqToken(), mustNotBeArchived(), reqIssueUnlockedOrCanWrite("index"), repo.DeleteIssueAttachment)
 						}, mustEnableAttachments())
 						m.Combo("/dependencies").
 							Get(repo.GetIssueDependencies).

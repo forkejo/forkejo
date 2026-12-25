@@ -95,7 +95,7 @@
 						{{svg "octicon-x"}}
 						{{ctx.Locale.Tr "repo.pulls.cannot_merge_work_in_progress"}}
 					</div>
-					{{if or .HasIssuesOrPullsWritePermission .IsIssuePoster}}
+					{{if and (or .HasIssuesOrPullsWritePermission .IsIssuePoster) (not .IsLockedForDoer)}}
 						<button class="ui compact button">
 							{{ctx.Locale.Tr "repo.pulls.remove_prefix" .WorkInProgressPrefix}}
 						</button>
