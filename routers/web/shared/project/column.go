@@ -16,7 +16,8 @@ func MoveColumns(ctx *context.Context) {
 		ctx.NotFoundOrServerError("GetProjectByID", project_model.IsErrProjectNotExist, err)
 		return
 	}
-	if !project.CanBeAccessedByOwnerRepo(ctx.ContextUser.ID, ctx.Repo.Repository) {
+	if !project.CanBeAccessedByOwnerRepo(ctx.ContextUser.ID, ctx.Repo.Repository) ||
+		(ctx.Repo.Repository != nil && project.RepoID != ctx.Repo.Repository.ID) {
 		ctx.NotFound("CanBeAccessedByOwnerRepo", nil)
 		return
 	}
