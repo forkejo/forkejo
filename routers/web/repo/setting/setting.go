@@ -96,11 +96,9 @@ func SettingsCtxData(ctx *context.Context) {
 		return
 	}
 	for _, pushMirror := range pushMirrors {
-		if pushMirror.PublicKey != "" {
-			if err := pushMirror.LoadHostKeys(ctx); err != nil {
-				log.Error("LoadHostKeys [mirror: %d]: %v", pushMirror.ID, err)
-				pushMirror.HostKeysUnreadable = true
-			}
+		if err := pushMirror.LoadHostKeys(ctx); err != nil {
+			log.Error("LoadHostKeys [mirror: %d]: %v", pushMirror.ID, err)
+			pushMirror.HostKeysUnreadable = true
 		}
 	}
 	ctx.Data["PushMirrors"] = pushMirrors
@@ -745,10 +743,12 @@ func SettingsPost(ctx *context.Context) {
 			m.PublicKey = string(publicKey)
 		}
 
-		if err := m.SetHostKeys(form.PushMirrorHostKeys); err != nil {
-			ctx.Data["Err_PushMirrorHostKeys"] = true
-			ctx.RenderWithErr(ctx.Tr("repo.settings.push_mirror.host_keys.invalid", err.Error()), tplSettingsOptions, &form)
-			return
+		if form.PushMirrorHostKeys != "" {
+			if err := m.SetHostKeys(form.PushMirrorHostKeys); err != nil {
+				ctx.Data["Err_PushMirrorHostKeys"] = true
+				ctx.RenderWithErr(ctx.Tr("repo.settings.push_mirror.host_keys.invalid", err.Error()), tplSettingsOptions, &form)
+				return
+			}
 		}
 
 		if err := db.Insert(ctx, m); err != nil {
