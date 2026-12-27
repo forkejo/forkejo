@@ -15,7 +15,7 @@ Forkejo is a security-focused fork of [Forgejo](https://forgejo.org/), a self-ho
 
 Private fixes are published [once Forgejo has fixed all of them](.forkejo/POLICY.md#security-vulnerabilities).
 
-The Forgejo columns were last checked on 2026-12-23. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
+The Forgejo columns were last checked on 2026-12-25. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
 
 #### Critical severity
 
@@ -118,7 +118,7 @@ The Forgejo columns were last checked on 2026-12-23. [PATCHES.md](.forkejo/PATCH
 | [Forgejo #12159](https://codeberg.org/forgejo/forgejo/issues/12159) Release form loses uploaded files after an error      | v17.0.4-1, 2026-12-18 | Not fixed                           |
 | [Forgejo #15600](https://codeberg.org/forgejo/forgejo/pulls/15600) Incoming email blocks shutdown                         | v17.0.4-1, 2026-12-18 | Partly fixed in v17.0.4, 2026-12-17 |
 | [#7](https://forkejo.org/forkejo/forkejo/issues/7) Migrated releases show hidden source code archives                     | v17.0.4-2, 2026-12-20 | Not fixed                           |
-| [Forgejo #15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error | v17.0.4-2, 2026-12-20 | Not fixed                           |
+| [Forgejo #15640](https://codeberg.org/forgejo/forgejo/issues/15640) Failed uploads disappear and cause a JavaScript error | v17.0.4-2, 2026-12-20 | Partly fixed, will be in v18        |
 | [#12](https://forkejo.org/forkejo/forkejo/issues/12) Searching for topics freezes the page without JIT                    | v17.0.4-2, 2026-12-20 | Not fixed                           |
 
 #### Layout
@@ -134,7 +134,7 @@ The Forgejo columns were last checked on 2026-12-23. [PATCHES.md](.forkejo/PATCH
 
 |                   | Forkejo                                                                                                              | Forgejo                                                                                      |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Release builds    | All builders must produce the same checksums                                                                         | [No independent rebuild documented](https://forgejo.org/docs/latest/contributor/release/)    |
+| Release builds    | The release manager's, Hetzner's and Vultr's builds must produce the same checksums                                  | [No independent rebuild documented](https://forgejo.org/docs/latest/contributor/release/)    |
 | Build environment | Images pinned by digest, no cache                                                                                    | Images by tag, new Debian container for every job                                            |
 | Signing           | On the release manager's computer, primary key offline                                                               | [In CI](https://forgejo.org/docs/latest/contributor/release/), on a private Forgejo instance |
 | What is signed    | Checksums, release tags and every commit                                                                             | Binaries and source archive                                                                  |
