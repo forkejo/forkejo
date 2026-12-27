@@ -112,10 +112,6 @@ func (ctx *preReceiveContext) assertCanWriteCode() bool {
 
 // CanCreatePullRequest returns true if pusher can create pull requests
 func (ctx *preReceiveContext) CanCreatePullRequest() bool {
-	if ctx.opts.DeployKeyID != 0 {
-		return false
-	}
-
 	if !ctx.loadPusherAndPermission() {
 		return false
 	}
@@ -139,10 +135,6 @@ func (ctx *preReceiveContext) AssertCreatePullRequest() bool {
 var errPermissionDenied = errors.New("permission denied for changing repo settings")
 
 func (ctx *preReceiveContext) canChangeSettings() error {
-	if ctx.opts.DeployKeyID != 0 {
-		return errPermissionDenied
-	}
-
 	if !ctx.loadPusherAndPermission() {
 		return errPermissionDenied
 	}
@@ -718,6 +710,7 @@ func (ctx *preReceiveContext) loadPusherAndPermission() bool {
 			return false
 		}
 		ctx.deployKeyAccessMode = deployKey.Mode
+		ctx.userPerm = access_model.Permission{} // the owner's permissions don't apply to deploy keys
 	}
 
 	ctx.loadedPusher = true
