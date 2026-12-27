@@ -230,12 +230,11 @@ func (app *OAuth2Application) CreateGrant(ctx context.Context, userID int64, sco
 	return grant, nil
 }
 
-// applicationOwnerExistsCond matches applications of existing users and organizations, and applications without an owner (instance-wide or built-in).
+// applicationOwnerExistsCond matches applications of existing users and organizations, and instance-wide applications, which have no owner.
 // Deleting an organization used to leave its applications in the database.
 func applicationOwnerExistsCond() builder.Cond {
 	return builder.Or(
 		builder.Eq{"`oauth2_application`.uid": 0},
-		builder.In("`oauth2_application`.client_id", BuiltinApplicationsClientIDs()),
 		builder.Exists(builder.Select("`user`.id").From("`user`").Where(builder.Expr("`user`.id = `oauth2_application`.uid"))),
 	)
 }
@@ -656,32 +655,35 @@ func GetActiveOAuth2SourceByName(ctx context.Context, name string) (*Source, err
 	return authSource, nil
 }
 
-// DeleteOAuth2RelictsByUserID deletes the applications of a user or organization, all grants for these applications,
-// the grants given by the user, and the authorization codes of all these grants.
 func DeleteOAuth2RelictsByUserID(ctx context.Context, userID int64) error {
 	if userID == 0 {
 		return util.NewInvalidArgumentErrorf("instance-wide OAuth2 applications have no owner")
 	}
-
-	applicationCond := builder.Eq{"uid": userID}.And(builder.NotIn("client_id", BuiltinApplicationsClientIDs()))
-	// Load the IDs first: with a subquery in the grant condition, MySQL can scan and lock the whole grant table until the transaction ends.
-	applicationIDs, err := db.FindIDs(ctx, "oauth2_application", "oauth2_application.id", applicationCond)
+	applicationIDs, err := db.FindIDs(ctx, "oauth2_application", "oauth2_application.id", builder.Eq{"uid": userID})
 	if err != nil {
 		return err
 	}
-	grantCond := builder.Eq{"user_id": userID}.Or(builder.In("application_id", applicationIDs))
+	for _, id := range applicationIDs {
+		if err := deleteOAuth2Application(ctx, id, userID); err != nil {
+			return err
+		}
+	}
 
-	if _, err := db.GetEngine(ctx).In("grant_id", builder.Select("id").From("oauth2_grant").Where(grantCond)).
+	deleteCond := builder.Select("id").From("oauth2_grant").Where(builder.Eq{"oauth2_grant.user_id": userID})
+
+	if _, err := db.GetEngine(ctx).In("grant_id", deleteCond).
 		Delete(&OAuth2AuthorizationCode{}); err != nil {
 		return err
 	}
 
-	if _, err := db.GetEngine(ctx).Where(grantCond).Delete(&OAuth2Grant{}); err != nil {
-		return err
+	if err := db.DeleteBeans(ctx,
+		&OAuth2Application{UID: userID},
+		&OAuth2Grant{UserID: userID},
+	); err != nil {
+		return fmt.Errorf("DeleteBeans: %w", err)
 	}
 
-	_, err = db.GetEngine(ctx).Where(applicationCond).Delete(&OAuth2Application{})
-	return err
+	return nil
 }
 
 // CountOrphanedOAuth2Applications returns the amount of orphaned OAuth2 applications.
