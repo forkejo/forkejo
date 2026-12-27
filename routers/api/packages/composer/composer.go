@@ -12,14 +12,18 @@ import (
 	"strconv"
 	"strings"
 
+	actions_model "forgejo.org/models/actions"
 	"forgejo.org/models/db"
 	packages_model "forgejo.org/models/packages"
+	access_model "forgejo.org/models/perm/access"
+	repo_model "forgejo.org/models/repo"
 	"forgejo.org/modules/optional"
 	packages_module "forgejo.org/modules/packages"
 	composer_module "forgejo.org/modules/packages/composer"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/util"
 	"forgejo.org/routers/api/packages/helper"
+	"forgejo.org/services/authz"
 	"forgejo.org/services/context"
 	"forgejo.org/services/convert"
 	packages_service "forgejo.org/services/packages"
@@ -128,6 +132,33 @@ func EnumeratePackages(ctx *context.Context) {
 	})
 }
 
+// getRepositoryPermission returns the permission to the repository, limited to what the used credentials allow
+func getRepositoryPermission(ctx *context.Context, repo *repo_model.Repository) (access_model.Permission, error) {
+	if hasTaskID, taskID := ctx.Authentication.ActionsTaskID().Get(); hasTaskID {
+		task, err := actions_model.GetTaskByID(ctx, taskID)
+		if err != nil {
+			return access_model.Permission{}, err
+		}
+		return access_model.GetActionRepoPermission(ctx, repo, task)
+	}
+
+	reducer := ctx.Authentication.Reducer()
+	if reducer == nil {
+		reducer = &authz.AllAccessAuthorizationReducer{}
+		// OAuth2 tokens have no reducer, but their scope can still be public-only.
+		if hasScope, scope := ctx.Authentication.Scope().Get(); hasScope {
+			publicOnly, err := scope.PublicOnly()
+			if err != nil {
+				return access_model.Permission{}, err
+			}
+			if publicOnly {
+				reducer = &authz.PublicReposAuthorizationReducer{}
+			}
+		}
+	}
+	return access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer, reducer)
+}
+
 // PackageMetadata returns the metadata for a single package
 // https://packagist.org/apidoc#get-package-data
 func PackageMetadata(ctx *context.Context) {
@@ -150,9 +181,23 @@ func PackageMetadata(ctx *context.Context) {
 		return
 	}
 
+	// The repository is linked to the package, so it is the same for all versions.
+	repo := pds[0].Repository
+	if repo != nil {
+		permission, err := getRepositoryPermission(ctx, repo)
+		if err != nil {
+			apiError(ctx, http.StatusInternalServerError, err)
+			return
+		}
+		if !permission.HasAccess() {
+			repo = nil
+		}
+	}
+
 	resp := createPackageMetadataResponse(
 		setting.AppURL+"api/packages/"+ctx.Package.Owner.Name+"/composer",
 		pds,
+		repo,
 	)
 
 	ctx.JSON(http.StatusOK, resp)

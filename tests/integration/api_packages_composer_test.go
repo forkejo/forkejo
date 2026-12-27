@@ -11,8 +11,11 @@ import (
 	neturl "net/url"
 	"testing"
 
+	actions_model "forgejo.org/models/actions"
+	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
 	"forgejo.org/models/packages"
+	"forgejo.org/models/perm"
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
@@ -254,4 +257,120 @@ func TestPackageComposer(t *testing.T) {
 		assert.Equal(t, "git", pkgs[0].Source.Type)
 		assert.Equal(t, packageVersion, pkgs[0].Source.Reference)
 	})
+}
+
+func TestPackageComposerSourceAccess(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	owner := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
+	publicRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+	privateRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 2})
+	require.False(t, publicRepo.IsPrivate)
+	require.True(t, privateRepo.IsPrivate)
+
+	packageName := "gitea/composer-package"
+	packageVersions := []string{"1.0.0", "1.0.1"}
+	url := fmt.Sprintf("/api/packages/%s/composer", owner.Name)
+
+	var buf bytes.Buffer
+	archive := zip.NewWriter(&buf)
+	w, err := archive.Create("composer.json")
+	require.NoError(t, err)
+	_, err = w.Write([]byte(`{"name": "` + packageName + `"}`))
+	require.NoError(t, err)
+	require.NoError(t, archive.Close())
+
+	for _, version := range packageVersions {
+		req := NewRequestWithBody(t, "PUT", url+"?version="+version, bytes.NewReader(buf.Bytes())).
+			AddBasicAuth(owner.Name)
+		MakeRequest(t, req, http.StatusCreated)
+	}
+
+	p, err := packages.GetPackageByName(db.DefaultContext, owner.ID, packages.TypeComposer, packageName)
+	require.NoError(t, err)
+
+	ownerContext := NewAPITestContext(t, owner.Name, privateRepo.Name, auth_model.AccessTokenScopeWriteRepository)
+	doAPIAddCollaborator(ownerContext, "user4", perm.AccessModeRead)(t)
+
+	privateRepoTask := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionTask{ID: 48})
+	privateRepoTask.RepoID = privateRepo.ID
+	privateRepoTask.GenerateToken()
+	require.NoError(t, actions_model.UpdateTask(db.DefaultContext, privateRepoTask))
+
+	testCases := []struct {
+		name             string
+		token            string
+		hasPrivateAccess bool
+	}{
+		{
+			name: "Anonymous",
+		},
+		{
+			name:  "UnrelatedUser",
+			token: getUserToken(t, "user5", auth_model.AccessTokenScopeReadPackage),
+		},
+		{
+			name:             "ReadCollaborator",
+			token:            getUserToken(t, "user4", auth_model.AccessTokenScopeReadPackage),
+			hasPrivateAccess: true,
+		},
+		{
+			name:             "Owner",
+			token:            getUserToken(t, owner.Name, auth_model.AccessTokenScopeReadPackage),
+			hasPrivateAccess: true,
+		},
+		{
+			name:  "OwnerPublicOnlyAccessToken",
+			token: getUserToken(t, owner.Name, auth_model.AccessTokenScopeReadPackage, auth_model.AccessTokenScopePublicOnly),
+		},
+		{
+			name: "OwnerPublicOnlyOAuth2Token",
+			token: createOAuth2Token(t, loginUser(t, owner.Name), []auth_model.AccessTokenScope{
+				auth_model.AccessTokenScopeReadPackage,
+				auth_model.AccessTokenScopePublicOnly,
+			}),
+		},
+		{
+			name:             "ActionsJobOfLinkedRepository",
+			token:            privateRepoTask.Token,
+			hasPrivateAccess: true,
+		},
+		{
+			name:  "ActionsJobOfOtherRepository",
+			token: "8061e833a55f6fc0157c98b883e91fcfeeb1a71a",
+		},
+	}
+
+	for _, repo := range []*repo_model.Repository{publicRepo, privateRepo} {
+		require.NoError(t, packages.SetRepositoryLink(db.DefaultContext, p.ID, repo.ID))
+
+		for _, testCase := range testCases {
+			t.Run(repo.Name+"/"+testCase.name, func(t *testing.T) {
+				defer tests.PrintCurrentTest(t)()
+
+				req := NewRequest(t, "GET", url+"/p2/"+packageName+".json")
+				if testCase.token != "" {
+					req.AddTokenAuth(testCase.token)
+				}
+				resp := MakeRequest(t, req, http.StatusOK)
+
+				var result composer.PackageMetadataResponse
+				DecodeJSON(t, resp, &result)
+
+				require.Len(t, result.Packages[packageName], len(packageVersions))
+				for _, pkg := range result.Packages[packageName] {
+					assert.NotEmpty(t, pkg.Dist.URL)
+					if repo.IsPrivate && !testCase.hasPrivateAccess {
+						assert.Empty(t, pkg.Source)
+					} else {
+						assert.Equal(t, composer.Source{
+							URL:       repo.HTMLURL(),
+							Type:      "git",
+							Reference: pkg.Version,
+						}, pkg.Source)
+					}
+				}
+			})
+		}
+	}
 }
