@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	issueIndexerLatestVersion = 5
+	issueIndexerLatestVersion = 5 // Forgejo: 4
 
 	// TODO: make this configurable if necessary
 	maxTotalHits = 10000
