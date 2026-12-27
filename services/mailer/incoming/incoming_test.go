@@ -602,6 +602,20 @@ func TestProcessIncomingEmailsShutdown(t *testing.T) {
 		assert.Empty(t, received)
 	})
 
+	t.Run("NoResponseToTLSHandshake", func(t *testing.T) {
+		defer test.MockVariableValue(&setting.IncomingEmail.UseTLS, true)()
+		_, hammer, received, result := start(t, 0, "GREETING")
+		waitFor(t, received, "GREETING")
+		hammer()
+
+		select {
+		case err := <-result:
+			require.Error(t, err)
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "still running after hammer time")
+		}
+	})
+
 	for _, command := range []string{"GREETING", "LOGIN", "DONE", "LOGOUT"} {
 		t.Run("NoResponseTo"+command, func(t *testing.T) {
 			shutdown, hammer, received, result := start(t, 0, command)
