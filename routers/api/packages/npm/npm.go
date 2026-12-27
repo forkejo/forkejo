@@ -23,6 +23,7 @@ import (
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/util"
 	"forgejo.org/routers/api/packages/helper"
+	"forgejo.org/services/authz"
 	"forgejo.org/services/context"
 	packages_service "forgejo.org/services/packages"
 
@@ -151,6 +152,23 @@ func DownloadPackageFileByName(ctx *context.Context) {
 	helper.ServePackageFile(ctx, s, u, pf)
 }
 
+func repositoryPermission(ctx *context.Context, repo *repo_model.Repository) (access_model.Permission, error) {
+	reducer := ctx.Authentication.Reducer()
+	if reducer == nil {
+		reducer = &authz.AllAccessAuthorizationReducer{}
+		if hasScope, scope := ctx.Authentication.Scope().Get(); hasScope {
+			publicOnly, err := scope.PublicOnly()
+			if err != nil {
+				return access_model.Permission{}, err
+			}
+			if publicOnly {
+				reducer = &authz.PublicReposAuthorizationReducer{}
+			}
+		}
+	}
+	return access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer, reducer)
+}
+
 // UploadPackage creates a new package
 func UploadPackage(ctx *context.Context) {
 	npmPackage, err := npm_module.ParsePackage(ctx.Req.Body)
@@ -165,32 +183,15 @@ func UploadPackage(ctx *context.Context) {
 
 	repo, err := repo_model.GetRepositoryByURL(ctx, npmPackage.Metadata.Repository.URL)
 	if err == nil {
-		canWrite := repo.OwnerID == ctx.Doer.ID
-
-		if !canWrite {
-			// GetUserRepoPermission is used, which doesn't take into account any `AuthorizationReducer` from access
-			// tokens.  At present, `AuthorizationReducer` only provides capabilities to implement repo-specific access
-			// tokens.  It is not possible to create a repo-specific access token with the `package:write` scope, and
-			// that scope is required to call this API, so implementing `AuthorizationReducer` is not necessary here.
-			//
-			// This access check would need revision if either: package-specific access tokens were created, or,
-			// `package:write` scope was permitted on a repo-specific access token.
-			//
-			// (Because package APIs doesn't take use an `APIContext`, we don't have access to a reducer to provide to
-			// GetUserRepoPermissionWithReducer, otherwise we'd just do it and not spend so much time describing why we
-			// don't have to.)
-			//
-			// nosemgrep: forgejo-api-suspicious-GetUserRepoPermission
-			perms, err := access_model.GetUserRepoPermission(ctx, repo, ctx.Doer)
-			if err != nil {
-				apiError(ctx, http.StatusInternalServerError, err)
-				return
-			}
-
-			canWrite = perms.CanWrite(unit.TypePackages)
+		permission, err := repositoryPermission(ctx, repo)
+		if err != nil {
+			apiError(ctx, http.StatusInternalServerError, err)
+			return
 		}
 
-		if !canWrite {
+		if !permission.HasAccess() {
+			repo = nil
+		} else if repo.OwnerID != ctx.Doer.ID && !permission.CanWrite(unit.TypePackages) {
 			apiError(ctx, http.StatusForbidden, "no permission to upload this package")
 			return
 		}
