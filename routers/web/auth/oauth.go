@@ -876,14 +876,6 @@ func handleAuthorizationCode(ctx *context.Context, form forms.AccessTokenForm, s
 		})
 		return
 	}
-	if authorizationCode.IsExpired() {
-		_ = authorizationCode.Invalidate(ctx)
-		handleAccessTokenError(ctx, AccessTokenErrorResponse{
-			ErrorCode:        AccessTokenErrorCodeInvalidGrant,
-			ErrorDescription: "authorization code expired",
-		})
-		return
-	}
 	// check if code verifier authorizes the client, PKCE support
 	if !authorizationCode.ValidateCodeChallenge(form.CodeVerifier) {
 		handleAccessTokenError(ctx, AccessTokenErrorResponse{
