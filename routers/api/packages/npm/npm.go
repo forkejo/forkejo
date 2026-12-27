@@ -23,7 +23,6 @@ import (
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/util"
 	"forgejo.org/routers/api/packages/helper"
-	"forgejo.org/services/authz"
 	"forgejo.org/services/context"
 	packages_service "forgejo.org/services/packages"
 
@@ -152,23 +151,6 @@ func DownloadPackageFileByName(ctx *context.Context) {
 	helper.ServePackageFile(ctx, s, u, pf)
 }
 
-func repositoryPermission(ctx *context.Context, repo *repo_model.Repository) (access_model.Permission, error) {
-	reducer := ctx.Authentication.Reducer()
-	if reducer == nil {
-		reducer = &authz.AllAccessAuthorizationReducer{}
-		if hasScope, scope := ctx.Authentication.Scope().Get(); hasScope {
-			publicOnly, err := scope.PublicOnly()
-			if err != nil {
-				return access_model.Permission{}, err
-			}
-			if publicOnly {
-				reducer = &authz.PublicReposAuthorizationReducer{}
-			}
-		}
-	}
-	return access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer, reducer)
-}
-
 // UploadPackage creates a new package
 func UploadPackage(ctx *context.Context) {
 	npmPackage, err := npm_module.ParsePackage(ctx.Req.Body)
@@ -183,7 +165,7 @@ func UploadPackage(ctx *context.Context) {
 
 	repo, err := repo_model.GetRepositoryByURL(ctx, npmPackage.Metadata.Repository.URL)
 	if err == nil {
-		permission, err := repositoryPermission(ctx, repo)
+		permission, err := access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer, ctx.Reducer())
 		if err != nil {
 			apiError(ctx, http.StatusInternalServerError, err)
 			return
