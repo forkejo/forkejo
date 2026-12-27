@@ -200,6 +200,7 @@ func TestLockedIssueAPI(t *testing.T) {
 			asset := fmt.Sprintf("%s/assets/%d", url, attachment.ID)
 			MakeRequest(t, NewRequestWithValues(t, "PATCH", asset, map[string]string{"name": "renamed.png"}).AddTokenAuth(poster), http.StatusForbidden)
 			MakeRequest(t, NewRequest(t, "DELETE", asset).AddTokenAuth(poster), http.StatusForbidden)
+			posterSession.MakeRequest(t, NewRequestWithValues(t, "POST", "/user2/repo1/issues/attachments/remove", map[string]string{"file": attachment.UUID}), http.StatusForbidden)
 			assert.Equal(t, "image.png", unittest.AssertExistsAndLoadBean(t, &repo_model.Attachment{ID: attachment.ID}).Name)
 			MakeRequest(t, NewRequest(t, "GET", asset).AddTokenAuth(poster), http.StatusOK)
 			MakeRequest(t, NewRequestWithValues(t, "PATCH", asset, map[string]string{"name": "renamed.png"}).AddTokenAuth(owner), http.StatusCreated)
@@ -270,6 +271,21 @@ func TestLockedIssueAPI(t *testing.T) {
 		MakeRequest(t, NewRequest(t, "DELETE", fmt.Sprintf("%s/%d/comments/%d", reviews, finished.ID, reviewComment.ID)).AddTokenAuth(poster), http.StatusNoContent)
 		MakeRequest(t, NewRequest(t, "DELETE", fmt.Sprintf("%s/%d", reviews, finished.ID)).AddTokenAuth(poster), http.StatusNoContent)
 	})
+}
+
+func TestRemoveUnattachedUpload(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	uploader, other := loginUser(t, "user5"), loginUser(t, "user4")
+	uuid := createAttachment(t, uploader, "user2/repo1", "image.png", generateImg(), http.StatusOK)
+	remove := func(session *TestSession, status int) {
+		session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user2/repo1/issues/attachments/remove", map[string]string{"file": uuid}), status)
+	}
+
+	remove(other, http.StatusForbidden)
+	unittest.AssertExistsAndLoadBean(t, &repo_model.Attachment{UUID: uuid})
+	remove(uploader, http.StatusOK)
+	unittest.AssertNotExistsBean(t, &repo_model.Attachment{UUID: uuid})
 }
 
 func TestLockedIssuePages(t *testing.T) {

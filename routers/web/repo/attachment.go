@@ -74,7 +74,7 @@ func DeleteAttachment(ctx *context.Context) {
 		ctx.Error(http.StatusBadRequest, err.Error())
 		return
 	}
-	if !ctx.IsSigned || (ctx.Doer.ID != attach.UploaderID) {
+	if !ctx.IsSigned || ctx.Doer.ID != attach.UploaderID || attach.IsAttachedToResource() {
 		ctx.Error(http.StatusForbidden)
 		return
 	}
