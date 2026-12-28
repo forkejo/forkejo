@@ -143,6 +143,9 @@ func (g *GiteaLocalUploader) CreateRepo(repo *base.Repository, opts base.Migrate
 	r.DefaultBranch = repo.DefaultBranch
 	r.Description = repo.Description
 	r.Website = repo.Website
+	if err := repo_model.UpdateRepositoryCols(g.ctx, r, "description", "website"); err != nil {
+		return err
+	}
 
 	r, err = repo_service.MigrateRepositoryGitData(g.ctx, owner, r, base.MigrateOptions{
 		CloneAddr:      repo.CloneURL, // SECURITY: we will assume that this has already been checked

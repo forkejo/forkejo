@@ -121,13 +121,18 @@ func UpdateRepository(ctx context.Context, repo *repo_model.Repository, visibili
 
 // ConvertMirrorToNormalRepo converts a mirror to a normal repo
 func ConvertMirrorToNormalRepo(ctx context.Context, repo *repo_model.Repository) (err error) {
-	repo.IsMirror = false
-
-	if _, err := CleanUpMigrateInfo(ctx, repo); err != nil {
+	if err := CleanUpMigrateInfo(ctx, repo); err != nil {
 		return err
 	}
 
-	return repo_model.DeleteMirrorByRepoID(ctx, repo.ID)
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		repo.IsMirror = false
+		if err := repo_model.UpdateRepositoryCols(ctx, repo, "is_mirror"); err != nil {
+			return err
+		}
+
+		return repo_model.DeleteMirrorByRepoID(ctx, repo.ID)
+	})
 }
 
 // LinkedRepository returns the linked repo if any
