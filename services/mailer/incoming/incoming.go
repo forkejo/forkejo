@@ -109,11 +109,11 @@ func processIncomingEmails(ctx, hammerCtx context.Context) error {
 		return fmt.Errorf("could not connect to server '%s': %w", server, err)
 	}
 	defer conn.Close()
-	// The server might never respond. Close the connection at hammer time to unblock any pending command.
-	defer context.AfterFunc(hammerCtx, func() { conn.Close() })()
 	if setting.IncomingEmail.UseTLS {
 		conn = tls.Client(conn, &tls.Config{ServerName: setting.IncomingEmail.Host, InsecureSkipVerify: setting.IncomingEmail.SkipTLSVerify})
 	}
+	// The server might never respond. Close the connection at hammer time to unblock any pending command.
+	defer context.AfterFunc(hammerCtx, func() { conn.Close() })()
 	c, err := client.New(conn)
 	if err != nil {
 		return fmt.Errorf("could not connect to server '%s': %w", server, err)
@@ -140,11 +140,9 @@ func processIncomingEmails(ctx, hammerCtx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		default:
-			err := processMessages(ctx, c)
-			if ctx.Err() != nil {
+			if err := processMessages(ctx, c); ctx.Err() != nil {
 				return nil
-			}
-			if err != nil {
+			} else if err != nil {
 				return fmt.Errorf("could not process messages: %w", err)
 			}
 			if err := waitForUpdates(ctx, c); err != nil {
