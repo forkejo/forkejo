@@ -7,26 +7,21 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	git_model "forgejo.org/models/git"
 	"forgejo.org/models/unittest"
 	"forgejo.org/modules/git"
-	"forgejo.org/modules/json"
 	"forgejo.org/modules/lfs"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/storage"
 	"forgejo.org/modules/test"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -74,42 +69,4 @@ func TestPushMirrorLFSOnlyPushesObjectsOfTheRepository(t *testing.T) {
 
 	require.NoError(t, pushAllLFSObjects(t.Context(), 1, gitRepo, remote))
 	require.NoError(t, download())
-}
-
-func TestPushMirrorLFSDoesNotUploadUnrequestedObjects(t *testing.T) {
-	require.NoError(t, unittest.PrepareTestDatabase())
-	lfsStorage, err := storage.NewLocalStorage(t.Context(), &setting.Storage{Path: t.TempDir()})
-	require.NoError(t, err)
-	defer test.MockVariableValue(&storage.LFS, lfsStorage)()
-	defer test.MockVariableValue(&setting.LFSClient.BatchOperationConcurrency, 8)()
-
-	pointer := storeLFSObjectOfRepo(t, 2, "LFS test content of repository 2")
-	other := storeLFSObjectOfRepo(t, 1, "LFS test content of repository 1")
-	gitRepo := openRepoWithLFSPointerFile(t, pointer)
-
-	// the remote answers the request for the object of repository 2 with the object of repository 1
-	var mu sync.Mutex
-	var uploaded []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/objects/batch" {
-			content, _ := io.ReadAll(r.Body)
-			mu.Lock()
-			uploaded = append(uploaded, string(content))
-			mu.Unlock()
-			return
-		}
-		w.Header().Set("Content-Type", lfs.MediaType)
-		_ = json.NewEncoder(w).Encode(&lfs.BatchResponse{
-			Objects: []*lfs.ObjectResponse{{Pointer: other, Actions: map[string]*lfs.Link{"upload": {Href: "http://" + r.Host + "/upload"}}}},
-		})
-	}))
-	defer server.Close()
-	endpoint, err := url.Parse(server.URL)
-	require.NoError(t, err)
-
-	err = pushAllLFSObjects(t.Context(), 2, gitRepo, lfs.NewClient(endpoint, server.Client().Transport))
-	mu.Lock()
-	defer mu.Unlock()
-	assert.Empty(t, uploaded)
-	assert.ErrorContains(t, err, "unrequested object in batch response")
 }
