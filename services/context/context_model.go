@@ -7,27 +7,27 @@ import (
 	"slices"
 
 	"forgejo.org/models/unit"
-	"forgejo.org/services/auth"
+	"forgejo.org/services/authz"
 )
 
 // IsUserSiteAdmin returns true if current user is a site admin
 func (ctx *Context) IsUserSiteAdmin() bool {
-	return ctx.IsSigned && ctx.Doer.IsAdmin && allowAdminOverride(ctx.Authentication)
+	return ctx.IsSigned && ctx.Doer.IsAdmin && ctx.Reducer().AllowAdminOverride()
 }
 
-// allowAdminOverride is false for credentials limited to public resources, like APIAuthorization decides for API v1
-func allowAdminOverride(authentication auth.AuthenticationResult) bool {
-	if authentication == nil {
-		return true
+// Reducer returns the limits of the used credentials, like APIAuthorization sets them for API v1
+func (ctx *Context) Reducer() authz.AuthorizationReducer {
+	if ctx.Authentication != nil {
+		if reducer := ctx.Authentication.Reducer(); reducer != nil {
+			return reducer
+		}
+		if hasScope, scope := ctx.Authentication.Scope().Get(); hasScope {
+			if publicOnly, err := scope.PublicOnly(); err != nil || publicOnly {
+				return &authz.PublicReposAuthorizationReducer{}
+			}
+		}
 	}
-	if reducer := authentication.Reducer(); reducer != nil {
-		return reducer.AllowAdminOverride()
-	}
-	if hasScope, scope := authentication.Scope().Get(); hasScope {
-		publicOnly, err := scope.PublicOnly()
-		return err == nil && !publicOnly
-	}
-	return true
+	return &authz.AllAccessAuthorizationReducer{}
 }
 
 // IsUserRepoAdmin returns true if current user is admin in current repo

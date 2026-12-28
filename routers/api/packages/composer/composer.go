@@ -23,7 +23,6 @@ import (
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/util"
 	"forgejo.org/routers/api/packages/helper"
-	"forgejo.org/services/authz"
 	"forgejo.org/services/context"
 	"forgejo.org/services/convert"
 	packages_service "forgejo.org/services/packages"
@@ -142,21 +141,7 @@ func getRepositoryPermission(ctx *context.Context, repo *repo_model.Repository) 
 		return access_model.GetActionRepoPermission(ctx, repo, task)
 	}
 
-	reducer := ctx.Authentication.Reducer()
-	if reducer == nil {
-		reducer = &authz.AllAccessAuthorizationReducer{}
-		// OAuth2 tokens have no reducer, but their scope can still be public-only.
-		if hasScope, scope := ctx.Authentication.Scope().Get(); hasScope {
-			publicOnly, err := scope.PublicOnly()
-			if err != nil {
-				return access_model.Permission{}, err
-			}
-			if publicOnly {
-				reducer = &authz.PublicReposAuthorizationReducer{}
-			}
-		}
-	}
-	return access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer, reducer)
+	return access_model.GetUserRepoPermissionWithReducer(ctx, repo, ctx.Doer, ctx.Reducer())
 }
 
 // PackageMetadata returns the metadata for a single package
@@ -182,22 +167,22 @@ func PackageMetadata(ctx *context.Context) {
 	}
 
 	// The repository is linked to the package, so it is the same for all versions.
-	repo := pds[0].Repository
-	if repo != nil {
+	if repo := pds[0].Repository; repo != nil {
 		permission, err := getRepositoryPermission(ctx, repo)
 		if err != nil {
 			apiError(ctx, http.StatusInternalServerError, err)
 			return
 		}
 		if !permission.HasAccess() {
-			repo = nil
+			for _, pd := range pds {
+				pd.Repository = nil
+			}
 		}
 	}
 
 	resp := createPackageMetadataResponse(
 		setting.AppURL+"api/packages/"+ctx.Package.Owner.Name+"/composer",
 		pds,
-		repo,
 	)
 
 	ctx.JSON(http.StatusOK, resp)
