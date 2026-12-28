@@ -43,9 +43,6 @@ func TestPushMirrorSetHostKeys(t *testing.T) {
 			m := &repo_model.PushMirror{RemoteAddress: testCase.address, PublicKey: "key"}
 			require.NoError(t, m.SetHostKeys(testCase.text))
 			assert.Equal(t, testCase.expected, m.HostKeys)
-
-			require.NoError(t, m.SetHostKeys(" \r\n"))
-			assert.Equal(t, testCase.expected, m.HostKeys)
 		})
 	}
 
@@ -61,6 +58,7 @@ func TestPushMirrorSetHostKeys(t *testing.T) {
 		"KeyOfAnotherType": strings.Replace(hostKeyEd25519, "ssh-ed25519", "ssh-rsa", 1),
 		"OneInvalidLine":   hostKeyEd25519 + "\nssh-ed25519 invalid",
 		"OnlyComments":     "# no key",
+		"Blank":            " \r\n",
 		"TooLong":          strings.Repeat(hostKeyRSA+"\n", 20),
 		"TooLongIfStored":  strings.Repeat(hostKeyEd25519+"\n", 100),
 	} {

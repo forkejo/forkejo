@@ -22,6 +22,7 @@ import (
 	"forgejo.org/modules/lfs"
 	"forgejo.org/modules/log"
 	"forgejo.org/modules/process"
+	"forgejo.org/modules/repository"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/util"
@@ -68,11 +69,9 @@ func addPushMirrorRemote(ctx context.Context, m *repo_model.PushMirror, addr str
 		return err
 	}
 
-	if m.Repo.HasWiki() {
-		wikiRemoteURL, err := pushMirrorWikiRemoteURL(ctx, m, addr)
-		if err != nil {
-			return err
-		}
+	// Looking for the wiki would connect without the pinned host keys
+	if m.Repo.HasWiki() && m.HostKeys == "" {
+		wikiRemoteURL := repository.WikiRemoteURL(ctx, addr)
 		if len(wikiRemoteURL) > 0 {
 			if err := addRemoteAndConfig(wikiRemoteURL, m.Repo.WikiPath()); err != nil {
 				return err

@@ -5,7 +5,6 @@ package repo
 
 import (
 	"context"
-	"net"
 	"slices"
 	"strings"
 
@@ -20,11 +19,8 @@ import (
 const maxPushMirrorHostKeysSize = 8192
 
 // SetHostKeys sets the SSH host keys that the remote may present, one per line: a public key, a known_hosts entry of the
-// remote or a @cert-authority entry. Blank text changes nothing, so that keys can't be removed by accident.
+// remote or a @cert-authority entry.
 func (m *PushMirror) SetHostKeys(text string) error {
-	if strings.TrimSpace(text) == "" {
-		return nil
-	}
 	remote, err := giturl.Parse(m.RemoteAddress)
 	if err != nil {
 		return err
@@ -87,12 +83,7 @@ func toKnownHostsEntry(line string, remote *giturl.GitURL) (string, error) {
 }
 
 func isHostOfRemote(host string, remote *giturl.GitURL) bool {
-	port := remote.Port()
-	if port == "" {
-		port = "22"
-	}
-	return host == "*" || strings.EqualFold(host, remote.Hostname()) ||
-		strings.EqualFold(host, knownhosts.Normalize(net.JoinHostPort(remote.Hostname(), port)))
+	return host == "*" || strings.EqualFold(host, remote.Hostname()) || strings.EqualFold(host, knownhosts.Normalize(remote.Host))
 }
 
 // The keys are stored next to the address of the remote. Git ignores sections that it doesn't know.
@@ -102,34 +93,26 @@ func (m *PushMirror) hostKeysConfig() string {
 
 // LoadHostKeys loads the pinned host keys. HostKeys stays empty if the push mirror has none.
 func (m *PushMirror) LoadHostKeys(ctx context.Context) error {
+	m.HostKeys = ""
+	if m.PublicKey == "" {
+		return nil
+	}
 	repo := m.GetRepository(ctx)
 	if repo == nil {
 		return util.NewNotExistErrorf("repository %d of push mirror %d does not exist", m.RepoID, m.ID)
 	}
 	hostKeys, _, err := git.NewCommand(ctx, "config", "--local", "--get").AddDynamicArguments(m.hostKeysConfig()).RunStdString(&git.RunOpts{Dir: repo.RepoPath()})
 	if git.IsErrorExitCode(err, 1) {
-		m.HostKeys = ""
 		return nil
 	} else if err != nil {
 		return err
 	}
-	m.HostKeys = ""
-	if err := m.SetHostKeys(hostKeys); err != nil {
-		return err
-	}
-	if m.HostKeys == "" {
-		return util.NewInvalidArgumentErrorf("the pinned host keys of push mirror %d are empty", m.ID)
-	}
-	return nil
+	return m.SetHostKeys(hostKeys)
 }
 
 // SaveHostKeys stores the host keys that SetHostKeys has set.
 func (m *PushMirror) SaveHostKeys(ctx context.Context) error {
-	repo := m.GetRepository(ctx)
-	if repo == nil {
-		return util.NewNotExistErrorf("repository %d of push mirror %d does not exist", m.RepoID, m.ID)
-	}
-	_, _, err := git.NewCommand(ctx, "config", "--local", "--replace-all").AddDynamicArguments(m.hostKeysConfig(), m.HostKeys).RunStdString(&git.RunOpts{Dir: repo.RepoPath()})
+	_, _, err := git.NewCommand(ctx, "config", "--local", "--replace-all").AddDynamicArguments(m.hostKeysConfig(), m.HostKeys).RunStdString(&git.RunOpts{Dir: m.Repo.RepoPath()})
 	return err
 }
 

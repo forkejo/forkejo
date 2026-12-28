@@ -64,25 +64,6 @@ func IsRepoURLAccessible(ctx context.Context, url string) bool {
 	return err == nil
 }
 
-// IsRepoURLAccessibleWithHostKeys is like IsRepoURLAccessible, but accepts only the SSH host keys in the given known_hosts
-// file and in the global one.
-func IsRepoURLAccessibleWithHostKeys(ctx context.Context, url, knownHostsPath string) bool {
-	_, _, err := NewCommand(ctx, "ls-remote", "-q", "-h").AddDynamicArguments(url, "HEAD").
-		RunStdString(&RunOpts{Env: append(os.Environ(), "GIT_SSH_COMMAND=ssh"+pinnedHostKeyOptions(knownHostsPath))})
-	return err == nil
-}
-
-// pinnedHostKeyOptions also turns off options that could accept other host keys or skip the check, in case the SSH
-// configuration of the server sets them. KnownHostsCommand stays in effect like the global known_hosts file, because
-// OpenSSH before 8.5 refuses to start with an option it doesn't know.
-func pinnedHostKeyOptions(knownHostsPath string) string {
-	return " -o StrictHostKeyChecking=yes" +
-		" -o UserKnownHostsFile=" + knownHostsPath +
-		" -o ControlPath=none" +
-		" -o VerifyHostKeyDNS=no" +
-		" -o NoHostAuthenticationForLocalhost=no"
-}
-
 // InitRepository initializes a new Git repository.
 func InitRepository(ctx context.Context, repoPath string, bare bool, objectFormatName string) error {
 	err := os.MkdirAll(repoPath, os.ModePerm)
@@ -259,7 +240,13 @@ func Push(ctx context.Context, repoPath string, opts PushOptions) error {
 		hostKeyOptions := " -o StrictHostKeyChecking=accept-new" +
 			" -o UserKnownHostsFile=" + filepath.Join(setting.SSH.RootPath, "known_hosts")
 		if opts.KnownHostsPath != "" {
-			hostKeyOptions = pinnedHostKeyOptions(opts.KnownHostsPath)
+			// The last options keep the SSH configuration of the server from accepting other keys or skipping the check.
+			// KnownHostsCommand is missing because OpenSSH before 8.5 refuses options it doesn't know.
+			hostKeyOptions = " -o StrictHostKeyChecking=yes" +
+				" -o UserKnownHostsFile=" + opts.KnownHostsPath +
+				" -o ControlPath=none" +
+				" -o VerifyHostKeyDNS=no" +
+				" -o NoHostAuthenticationForLocalhost=no"
 		}
 
 		// Use environment because it takes precedence over using -c core.sshcommand
