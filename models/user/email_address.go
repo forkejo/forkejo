@@ -398,6 +398,12 @@ func ActivateUserEmail(ctx context.Context, userID int64, email string, activate
 			return fmt.Errorf("no user with ID: %d and Email: %s", userID, email)
 		}
 
+		if activate {
+			if err := DeleteUserSetting(ctx, userID, SettingsKeyAccountDeactivated); err != nil {
+				return fmt.Errorf("unable to deleteUserSetting() for user ID: %d: %w", userID, err)
+			}
+		}
+
 		// The user's activation state should be synchronized with the primary email
 		if user.IsActive != activate {
 			user.IsActive = activate

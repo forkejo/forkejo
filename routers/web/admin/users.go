@@ -423,25 +423,6 @@ func EditUserPost(ctx *context.Context) {
 		return
 	}
 
-	if form.Email != "" {
-		if err := user_service.AdminAddOrSetPrimaryEmailAddress(ctx, u, form.Email); err != nil {
-			switch {
-			case validation.IsErrEmailInvalid(err):
-				ctx.Data["Err_Email"] = true
-				ctx.RenderWithErr(ctx.Tr("form.email_invalid"), tplUserEdit, &form)
-			case user_model.IsErrEmailAlreadyUsed(err):
-				ctx.Data["Err_Email"] = true
-				ctx.RenderWithErr(ctx.Tr("form.email_been_used"), tplUserEdit, &form)
-			default:
-				ctx.ServerError("AddOrSetPrimaryEmailAddress", err)
-			}
-			return
-		}
-		if _, ok := validation.IsEmailDomainAllowed(form.Email); !ok {
-			ctx.Flash.Warning(ctx.Tr("form.email_domain_is_not_allowed", form.Email))
-		}
-	}
-
 	opts := &user_service.UpdateOptions{
 		FullName:                optional.Some(form.FullName),
 		Website:                 optional.Some(form.Website),
@@ -467,6 +448,27 @@ func EditUserPost(ctx *context.Context) {
 		}
 		return
 	}
+
+	// After the activation, because the address of an account that awaits it has to be confirmed
+	if form.Email != "" {
+		if err := user_service.AdminAddOrSetPrimaryEmailAddress(ctx, u, form.Email); err != nil {
+			switch {
+			case validation.IsErrEmailInvalid(err):
+				ctx.Data["Err_Email"] = true
+				ctx.RenderWithErr(ctx.Tr("form.email_invalid"), tplUserEdit, &form)
+			case user_model.IsErrEmailAlreadyUsed(err):
+				ctx.Data["Err_Email"] = true
+				ctx.RenderWithErr(ctx.Tr("form.email_been_used"), tplUserEdit, &form)
+			default:
+				ctx.ServerError("AddOrSetPrimaryEmailAddress", err)
+			}
+			return
+		}
+		if _, ok := validation.IsEmailDomainAllowed(form.Email); !ok {
+			ctx.Flash.Warning(ctx.Tr("form.email_domain_is_not_allowed", form.Email))
+		}
+	}
+
 	log.Trace("Account profile updated by admin (%s): %s", ctx.Doer.Name, u.Name)
 
 	if form.Reset2FA {

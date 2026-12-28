@@ -696,7 +696,14 @@ func checkPendingActivation(ctx *context.Context, user *user_model.User) bool {
 		return false
 	}
 
-	if email.IsActivated {
+	deactivated, err := user_model.GetUserSetting(ctx, user.ID, user_model.SettingsKeyAccountDeactivated)
+	if err != nil {
+		ctx.ServerError("GetUserSetting", err)
+		return false
+	}
+
+	// Accounts deactivated before the setting existed usually have a confirmed address
+	if deactivated != "" || email.IsActivated {
 		log.Info("Failed activation attempt for %s from %s", user.Name, ctx.RemoteAddr())
 		ctx.Data["Title"] = ctx.Tr("auth.prohibit_login")
 		ctx.HTML(http.StatusOK, "user/auth/prohibit_login")

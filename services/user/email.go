@@ -70,6 +70,13 @@ func AdminAddOrSetPrimaryEmailAddress(ctx context.Context, u *user_model.User, e
 		}
 	}
 
+	if !isActivated {
+		// Links that were sent to the old address must not confirm the new one
+		if err := auth_model.DeleteAuthTokenByUser(ctx, u.ID); err != nil {
+			return err
+		}
+	}
+
 	u.Email = emailStr
 
 	return user_model.UpdateUserCols(ctx, u, "email")

@@ -222,24 +222,6 @@ func EditUser(ctx *context.APIContext) {
 		return
 	}
 
-	if form.Email != nil {
-		if err := user_service.AdminAddOrSetPrimaryEmailAddress(ctx, ctx.User(), *form.Email); err != nil {
-			switch {
-			case validation.IsErrEmailInvalid(err):
-				ctx.Error(http.StatusBadRequest, "EmailInvalid", err)
-			case user_model.IsErrEmailAlreadyUsed(err):
-				ctx.Error(http.StatusBadRequest, "EmailUsed", err)
-			default:
-				ctx.Error(http.StatusInternalServerError, "AddOrSetPrimaryEmailAddress", err)
-			}
-			return
-		}
-
-		if _, ok := validation.IsEmailDomainAllowed(*form.Email); !ok {
-			ctx.Resp.Header().Add("X-Gitea-Warning", fmt.Sprintf("the domain of user email %s conflicts with EMAIL_DOMAIN_ALLOWLIST or EMAIL_DOMAIN_BLOCKLIST", *form.Email))
-		}
-	}
-
 	opts := &user_service.UpdateOptions{
 		FullName:                optional.FromPtr(form.FullName),
 		Website:                 optional.FromPtr(form.Website),
@@ -264,6 +246,25 @@ func EditUser(ctx *context.APIContext) {
 			ctx.Error(http.StatusInternalServerError, "UpdateUser", err)
 		}
 		return
+	}
+
+	// After the activation, because the address of an account that awaits it has to be confirmed
+	if form.Email != nil {
+		if err := user_service.AdminAddOrSetPrimaryEmailAddress(ctx, ctx.User(), *form.Email); err != nil {
+			switch {
+			case validation.IsErrEmailInvalid(err):
+				ctx.Error(http.StatusBadRequest, "EmailInvalid", err)
+			case user_model.IsErrEmailAlreadyUsed(err):
+				ctx.Error(http.StatusBadRequest, "EmailUsed", err)
+			default:
+				ctx.Error(http.StatusInternalServerError, "AddOrSetPrimaryEmailAddress", err)
+			}
+			return
+		}
+
+		if _, ok := validation.IsEmailDomainAllowed(*form.Email); !ok {
+			ctx.Resp.Header().Add("X-Gitea-Warning", fmt.Sprintf("the domain of user email %s conflicts with EMAIL_DOMAIN_ALLOWLIST or EMAIL_DOMAIN_BLOCKLIST", *form.Email))
+		}
 	}
 
 	log.Trace("Account profile updated by admin (%s): %s", ctx.Doer().Name, ctx.User().Name)
