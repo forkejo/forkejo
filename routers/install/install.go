@@ -575,6 +575,10 @@ func SubmitInstall(ctx *context.Context) {
 		}
 
 		// Auto-login for admin
+		if err = ctx.Session.Set("passwordSalt", u.Salt); err != nil {
+			ctx.RenderWithErr(ctx.Tr("install.save_config_failed", err), tplInstall, &form)
+			return
+		}
 		if err = ctx.Session.Set("uid", u.ID); err != nil {
 			ctx.RenderWithErr(ctx.Tr("install.save_config_failed", err), tplInstall, &form)
 			return

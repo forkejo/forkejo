@@ -321,6 +321,11 @@ func MustChangePasswordPost(ctx *context.Context) {
 		return
 	}
 
+	if err := RenewSession(ctx); err != nil {
+		ctx.ServerError("RenewSession", err)
+		return
+	}
+
 	ctx.Flash.Success(ctx.Tr("settings.change_password_success"))
 
 	log.Trace("User updated password: %s", ctx.Doer.Name)

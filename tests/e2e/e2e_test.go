@@ -56,8 +56,8 @@ func TestMain(m *testing.M) {
 	}
 
 	testE2eWebRoutes = routers.NormalRoutes()
-	testE2eWebRoutes.R.Patch("/_e2e/fixtures/reload", func(_ http.ResponseWriter, _ *http.Request) {
-		err := unittest.LoadFixtures()
+	testE2eWebRoutes.R.Patch("/_e2e/fixtures/reload", func(_ http.ResponseWriter, req *http.Request) {
+		err := reloadFixtures(req.Context())
 		if err != nil {
 			fmt.Printf("Error reloading fixtures: %s\n", err)
 			os.Exit(1)
