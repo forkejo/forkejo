@@ -1754,6 +1754,7 @@ func RerunActionJob(ctx *context.APIContext) {
 	if _, err = actions_service.RerunJob(ctx, job); err != nil {
 		switch {
 		case errors.Is(err, actions_service.ErrRerunJobStillRunning),
+			errors.Is(err, actions_service.ErrRerunWorkflowStillRunning),
 			errors.Is(err, actions_service.ErrRerunWorkflowInvalid),
 			errors.Is(err, actions_service.ErrRerunWorkflowDisabled):
 			ctx.Error(http.StatusBadRequest, "RerunJob", err)

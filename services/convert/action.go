@@ -35,7 +35,7 @@ func ToActionRun(ctx context.Context, run *actions_model.ActionRun, doer *user_m
 		IsRefDeleted:      run.IsRefDeleted,
 		CommitSHA:         run.CommitSHA,
 		IsForkPullRequest: run.IsForkPullRequest,
-		NeedApproval:      run.NeedApproval,
+		NeedApproval:      run.IsAwaitingApproval(),
 		ApprovedBy:        run.ApprovedBy,
 		Event:             run.Event.Event(),
 		EventPayload:      run.EventPayload,

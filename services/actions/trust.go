@@ -169,6 +169,54 @@ func GetPullRequestPosterIsTrustedWithActions(ctx context.Context, pr *issues_mo
 	return getPullRequestUserIsTrustedWithActions(ctx, pr, poster)
 }
 
+// RerunNeedsApproval returns whether somebody has to approve run before it can run again. Revoking the trust in a user
+// cancels runs without marking them, so runs of pull requests from forks are checked again unless a person approved them.
+func RerunNeedsApproval(ctx context.Context, run *actions_model.ActionRun) (bool, error) {
+	if !run.NeedApproval && (!run.IsForkPullRequest ||
+		run.ApprovedBy != 0 ||
+		run.TriggerEvent == actions_module.GithubEventPullRequestTarget ||
+		actions_module.IsDefaultBranchWorkflow(run.Event)) {
+		return false, nil
+	}
+
+	pr, err := issues_model.GetPullRequestByID(ctx, run.PullRequestID)
+	if err != nil {
+		if issues_model.IsErrPullRequestNotExist(err) {
+			return false, fmt.Errorf("%w: nobody can approve it, because its pull request was deleted", ErrRerunWorkflowInvalid)
+		}
+		return false, err
+	}
+	if err := pr.LoadIssue(ctx); err != nil {
+		return false, err
+	}
+	if err := pr.Issue.LoadPoster(ctx); err != nil { // replaces a deleted poster
+		return false, err
+	}
+	posterTrust, err := GetPullRequestPosterIsTrustedWithActions(ctx, pr)
+	if err != nil {
+		return false, err
+	}
+	if posterTrust.IsTrusted() {
+		return false, nil
+	}
+	if run.NeedApproval {
+		return true, nil
+	}
+
+	doer, err := user_model.GetPossibleUserByID(ctx, run.TriggerUserID)
+	if err != nil {
+		if user_model.IsErrUserNotExist(err) {
+			return true, nil
+		}
+		return false, err
+	}
+	doerTrust, err := getPullRequestUserIsTrustedWithActions(ctx, pr, doer)
+	if err != nil {
+		return false, err
+	}
+	return !doerTrust.IsTrusted(), nil
+}
+
 func getPullRequestUserIsTrustedWithActions(ctx context.Context, pr *issues_model.PullRequest, user *user_model.User) (UserTrust, error) {
 	if err := loadPullRequestAttributes(ctx, pr); err != nil {
 		return "", err

@@ -50,7 +50,7 @@ func GetAllRerunJobs(job *actions_model.ActionRunJob, allJobs []*actions_model.A
 }
 
 // RerunAllJobs reruns all jobs of the given run and returns them. For it to succeed, the workflow must be valid, and the
-// previous run must have completed.
+// previous run must have completed. The jobs of a run that nobody has approved wait for approval again.
 func RerunAllJobs(ctx context.Context, run *actions_model.ActionRun) ([]*actions_model.ActionRunJob, error) {
 	if !run.IsValid() {
 		return nil, ErrRerunWorkflowInvalid
@@ -67,6 +67,12 @@ func RerunAllJobs(ctx context.Context, run *actions_model.ActionRun) ([]*actions
 	if actionsConfig.IsWorkflowDisabled(run.WorkflowID) {
 		return nil, ErrRerunWorkflowDisabled
 	}
+
+	needApproval, err := RerunNeedsApproval(ctx, run)
+	if err != nil {
+		return nil, fmt.Errorf("cannot determine whether run %d needs approval: %w", run.ID, err)
+	}
+	run.NeedApproval = needApproval
 
 	var rerunJobs []*actions_model.ActionRunJob
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
@@ -95,7 +101,7 @@ func RerunAllJobs(ctx context.Context, run *actions_model.ActionRun) ([]*actions
 
 		for _, job := range jobs {
 			initialStatus := actions_model.StatusWaiting
-			if len(job.Needs) > 0 {
+			if len(job.Needs) > 0 || run.NeedApproval {
 				initialStatus = actions_model.StatusBlocked
 			}
 
@@ -104,6 +110,10 @@ func RerunAllJobs(ctx context.Context, run *actions_model.ActionRun) ([]*actions
 			}
 
 			rerunJobs = append(rerunJobs, job)
+		}
+
+		if err = RefreshAndPropagateRunStatus(ctx, run.ID); err != nil {
+			return fmt.Errorf("could not refresh and propagate the status of run %d: %w", run.ID, err)
 		}
 
 		return nil
@@ -131,6 +141,14 @@ func RerunJob(ctx context.Context, job *actions_model.ActionRunJob) ([]*actions_
 
 	if !job.Status.IsDone() {
 		return nil, ErrRerunJobStillRunning
+	}
+
+	needApproval, err := RerunNeedsApproval(ctx, job.Run)
+	if err != nil {
+		return nil, fmt.Errorf("cannot determine whether run %d needs approval: %w", job.RunID, err)
+	}
+	if needApproval {
+		return RerunAllJobs(ctx, job.Run)
 	}
 
 	var rerunJobs []*actions_model.ActionRunJob
