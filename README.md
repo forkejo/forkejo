@@ -15,7 +15,7 @@ Forkejo is a security-focused fork of [Forgejo](https://forgejo.org/), a self-ho
 
 Private fixes are published [once Forgejo has fixed all of them](.forkejo/POLICY.md#security-vulnerabilities).
 
-The Forgejo columns were last checked on 2026-12-25. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch.
+The Forkejo column shows the first release with the fix. [PATCHES.md](.forkejo/PATCHES.md) lists every change with its branch, including fixes that aren't released yet. The Forgejo columns were last checked on 2026-12-25.
 
 #### Critical severity
 
