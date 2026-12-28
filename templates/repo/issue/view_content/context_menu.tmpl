@@ -26,11 +26,11 @@
 
 			{{if and .ctxData.IsSigned (not .ctxData.Repository.IsArchived)}}
 				{{if not .ctxData.IsLockedForDoer}}
-					<li>
-						<button type="button" class="quote-reply{{if .diff}} quote-reply-diff{{end}}" data-target="{{.item.HashTag}}-content" data-author="{{.item.Poster.Name}}" data-reference-url="{{$referenceUrl}}" data-context="{{.ctxData.Repository.Link}}">
-							{{ctx.Locale.Tr "repo.issues.context.quote_reply"}}
-						</button>
-					</li>
+				<li>
+					<button type="button" class="quote-reply{{if .diff}} quote-reply-diff{{end}}" data-target="{{.item.HashTag}}-content" data-author="{{.item.Poster.Name}}" data-reference-url="{{$referenceUrl}}" data-context="{{.ctxData.Repository.Link}}">
+						{{ctx.Locale.Tr "repo.issues.context.quote_reply"}}
+					</button>
+				</li>
 				{{end}}
 
 				{{if not .ctxData.UnitIssuesGlobalDisabled}}
