@@ -1135,6 +1135,13 @@ func TestGetUserByEmail(t *testing.T) {
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, u.ID)
 	})
+
+	t.Run("No-reply address added by another user", func(t *testing.T) {
+		require.NoError(t, db.Insert(t.Context(), &user_model.EmailAddress{UID: 4, Email: "user1@noreply.example.org", IsActivated: true}))
+		u, err := user_model.GetUserByEmail(t.Context(), "user1@noreply.example.org")
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, u.ID)
+	})
 }
 
 func TestGetUserByEmailSimple(t *testing.T) {

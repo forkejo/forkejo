@@ -1295,17 +1295,7 @@ func GetUserByEmail(ctx context.Context, email string) (*User, error) {
 	}
 
 	email = strings.ToLower(email)
-	// Otherwise, check in alternative list for activated email addresses
-	emailAddress := &EmailAddress{}
-	has, err := db.GetEngine(ctx).Where("lower_email = ? AND is_activated = ?", email, true).Get(emailAddress)
-	if err != nil {
-		return nil, err
-	}
-	if has {
-		return GetUserByID(ctx, emailAddress.UID)
-	}
-
-	// Finally, if email address is the protected email address:
+	// A no-reply address belongs to the user with that name, also if somebody else added it to their account
 	if before, ok := strings.CutSuffix(email, fmt.Sprintf("@%s", setting.Service.NoReplyAddress)); ok {
 		username := before
 		user := &User{}
@@ -1316,6 +1306,16 @@ func GetUserByEmail(ctx context.Context, email string) (*User, error) {
 		if has {
 			return user, nil
 		}
+	}
+
+	// Otherwise, check in alternative list for activated email addresses
+	emailAddress := &EmailAddress{}
+	has, err := db.GetEngine(ctx).Where("lower_email = ? AND is_activated = ?", email, true).Get(emailAddress)
+	if err != nil {
+		return nil, err
+	}
+	if has {
+		return GetUserByID(ctx, emailAddress.UID)
 	}
 
 	return nil, ErrUserNotExist{Name: email}
