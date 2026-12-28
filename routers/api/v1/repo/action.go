@@ -1158,6 +1158,18 @@ func CancelActionRun(ctx *context.APIContext) {
 	ctx.Status(http.StatusNoContent)
 }
 
+// isUnapprovedRerunByJob refuses the token of a job: approval means that a person has looked at the code of the fork.
+func isUnapprovedRerunByJob(ctx *context.APIContext, run *actions_model.ActionRun) bool {
+	if !ctx.Doer().IsActions() {
+		return false
+	}
+	if needsApproval, err := actions_service.RerunNeedsApproval(ctx, run); err != nil || !needsApproval {
+		return false // the rerun fails with the same error
+	}
+	ctx.Error(http.StatusForbidden, "Rerun", "a job can't rerun a workflow run that nobody has approved")
+	return true
+}
+
 // RerunActionRun reruns a workflow run.
 func RerunActionRun(ctx *context.APIContext) {
 	// swagger:operation POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun repository RerunActionRun
@@ -1208,6 +1220,10 @@ func RerunActionRun(ctx *context.APIContext) {
 
 	if ctx.Repo().Repository.ID != run.RepoID {
 		ctx.Error(http.StatusNotFound, "GetRunById", util.ErrNotExist)
+		return
+	}
+
+	if isUnapprovedRerunByJob(ctx, run) {
 		return
 	}
 
@@ -1748,6 +1764,14 @@ func RerunActionJob(ctx *context.APIContext) {
 	}
 	if job.RepoID != ctx.Repo().Repository.ID {
 		ctx.Error(http.StatusNotFound, "GetRunJobByID", util.ErrNotExist)
+		return
+	}
+
+	if err := job.LoadRun(ctx); err != nil {
+		ctx.Error(http.StatusInternalServerError, "LoadRun", err)
+		return
+	}
+	if isUnapprovedRerunByJob(ctx, job.Run) {
 		return
 	}
 
