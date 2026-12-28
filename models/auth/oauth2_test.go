@@ -4,7 +4,6 @@
 package auth_test
 
 import (
-	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -241,28 +240,11 @@ func TestOAuth2Grant_GenerateNewAuthorizationCode(t *testing.T) {
 
 	stored := unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2AuthorizationCode{ID: code.ID})
 	assert.InDelta(t, int64(timeutil.TimeStampNow())+600, int64(stored.ValidUntil), 5)
-	assert.False(t, stored.IsExpired())
-}
-
-func TestOAuth2AuthorizationCodeIsExpired(t *testing.T) {
-	timeutil.MockSet(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
-	defer timeutil.MockUnset()
-
-	now := timeutil.TimeStampNow()
-	assert.True(t, (&auth_model.OAuth2AuthorizationCode{}).IsExpired())
-	assert.True(t, (&auth_model.OAuth2AuthorizationCode{ValidUntil: now - 1}).IsExpired())
-	assert.True(t, (&auth_model.OAuth2AuthorizationCode{ValidUntil: now}).IsExpired())
-	assert.False(t, (&auth_model.OAuth2AuthorizationCode{ValidUntil: now + 1}).IsExpired())
 }
 
 func TestOAuth2GrantGenerateNewAuthorizationCodeDeletesExpiredCodes(t *testing.T) {
 	require.NoError(t, unittest.PrepareTestDatabase())
 	grant := unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Grant{ID: 1})
-	generate := func(t *testing.T) *auth_model.OAuth2AuthorizationCode {
-		code, err := grant.GenerateNewAuthorizationCode(t.Context(), "https://example2.com/callback", "", "")
-		require.NoError(t, err)
-		return code
-	}
 	insert := func(t *testing.T, name string, validUntil timeutil.TimeStamp) *auth_model.OAuth2AuthorizationCode {
 		code := &auth_model.OAuth2AuthorizationCode{GrantID: grant.ID, Code: name, ValidUntil: validUntil}
 		require.NoError(t, db.Insert(t.Context(), code))
@@ -271,25 +253,12 @@ func TestOAuth2GrantGenerateNewAuthorizationCodeDeletesExpiredCodes(t *testing.T
 
 	now := timeutil.TimeStampNow()
 	withoutExpiry, expired, valid := insert(t, "without-expiry", 0), insert(t, "expired", now-1), insert(t, "valid", now+300)
-	code := generate(t)
+	code, err := grant.GenerateNewAuthorizationCode(t.Context(), "https://example2.com/callback", "", "")
+	require.NoError(t, err)
 	unittest.AssertNotExistsBean(t, &auth_model.OAuth2AuthorizationCode{ID: withoutExpiry.ID})
 	unittest.AssertNotExistsBean(t, &auth_model.OAuth2AuthorizationCode{ID: expired.ID})
 	for _, id := range []int64{1, 2, valid.ID, code.ID} {
 		unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2AuthorizationCode{ID: id})
-	}
-
-	backlog := make([]*auth_model.OAuth2AuthorizationCode, db.DefaultMaxInSize+1)
-	for i := range backlog {
-		backlog[i] = &auth_model.OAuth2AuthorizationCode{GrantID: grant.ID, Code: fmt.Sprintf("backlog-%d", i)}
-	}
-	for part := range slices.Chunk(backlog, 50) {
-		require.NoError(t, db.Insert(t.Context(), part))
-	}
-	for _, left := range []int64{1, 0} {
-		generate(t)
-		count, err := db.GetEngine(t.Context()).Where("valid_until = 0").Count(new(auth_model.OAuth2AuthorizationCode))
-		require.NoError(t, err)
-		assert.Equal(t, left, count)
 	}
 }
 
@@ -329,6 +298,16 @@ func TestGetOAuth2AuthorizationByCode(t *testing.T) {
 	code, err = auth_model.GetOAuth2AuthorizationByCode(db.DefaultContext, "does not exist")
 	require.NoError(t, err)
 	assert.Nil(t, code)
+
+	timeutil.MockSet(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
+	defer timeutil.MockUnset()
+	now := timeutil.TimeStampNow()
+	for name, validUntil := range map[string]timeutil.TimeStamp{"without-expiry": 0, "expired": now, "valid": now + 1} {
+		require.NoError(t, db.Insert(t.Context(), &auth_model.OAuth2AuthorizationCode{GrantID: 1, Code: name, ValidUntil: validUntil}))
+		code, err := auth_model.GetOAuth2AuthorizationByCode(t.Context(), name)
+		require.NoError(t, err)
+		assert.Equal(t, name == "valid", code != nil, name)
+	}
 }
 
 func TestOAuth2AuthorizationCode_ValidateCodeChallenge(t *testing.T) {

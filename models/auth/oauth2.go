@@ -408,11 +408,6 @@ func (code *OAuth2AuthorizationCode) TableName() string {
 	return "oauth2_authorization_code"
 }
 
-// IsExpired returns whether the code can't be exchanged anymore. Codes from versions that didn't set an expiry are expired.
-func (code *OAuth2AuthorizationCode) IsExpired() bool {
-	return code.ValidUntil <= timeutil.TimeStampNow()
-}
-
 // GenerateRedirectURI generates a redirect URI for a successful authorization request. State will be used if not empty.
 func (code *OAuth2AuthorizationCode) GenerateRedirectURI(state string) (*url.URL, error) {
 	redirect, err := url.Parse(code.RedirectURI)
@@ -470,7 +465,7 @@ func (code *OAuth2AuthorizationCode) ValidateCodeChallenge(verifier string) bool
 // GetOAuth2AuthorizationByCode returns an authorization by its code
 func GetOAuth2AuthorizationByCode(ctx context.Context, code string) (auth *OAuth2AuthorizationCode, err error) {
 	auth = new(OAuth2AuthorizationCode)
-	if has, err := db.GetEngine(ctx).Where("code = ?", code).Get(auth); err != nil {
+	if has, err := db.GetEngine(ctx).Where("code = ? AND valid_until > ?", code, timeutil.TimeStampNow()).Get(auth); err != nil {
 		return nil, err
 	} else if !has {
 		return nil, nil
@@ -522,21 +517,10 @@ func (grant *OAuth2Grant) GenerateNewAuthorizationCode(ctx context.Context, redi
 	if err := db.Insert(ctx, code); err != nil {
 		return nil, err
 	}
-	if err := deleteExpiredOAuth2AuthorizationCodes(ctx); err != nil {
-		log.Error("deleteExpiredOAuth2AuthorizationCodes: %v", err)
+	if _, err := db.GetEngine(ctx).Where("valid_until <= ?", timeutil.TimeStampNow()).Delete(new(OAuth2AuthorizationCode)); err != nil {
+		log.Error("Unable to delete the expired OAuth2 authorization codes: %v", err)
 	}
 	return code, nil
-}
-
-func deleteExpiredOAuth2AuthorizationCodes(ctx context.Context) error {
-	ids := make([]int64, 0, db.DefaultMaxInSize)
-	if err := db.GetEngine(ctx).Table(new(OAuth2AuthorizationCode)).Cols("id").
-		Where("valid_until <= ?", timeutil.TimeStampNow()).
-		Limit(db.DefaultMaxInSize).
-		Find(&ids); err != nil {
-		return err
-	}
-	return db.DeleteByIDs[OAuth2AuthorizationCode](ctx, ids...)
 }
 
 // IncreaseCounter increases the counter and updates the grant

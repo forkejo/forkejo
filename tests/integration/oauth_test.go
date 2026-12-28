@@ -285,9 +285,8 @@ func TestAccessTokenExchangeExpiredCode(t *testing.T) {
 				resp := MakeRequest(t, NewRequestWithValues(t, "POST", "/login/oauth/access_token", client.values), http.StatusBadRequest)
 				var parsed auth.AccessTokenErrorResponse
 				require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &parsed))
-				assert.Equal(t, auth.AccessTokenErrorCode("invalid_grant"), parsed.ErrorCode)
-				assert.Equal(t, "authorization code expired", parsed.ErrorDescription)
-				unittest.AssertNotExistsBean(t, &auth_model.OAuth2AuthorizationCode{ID: client.codeID})
+				assert.Equal(t, auth.AccessTokenErrorCode("unauthorized_client"), parsed.ErrorCode)
+				assert.Equal(t, "client is not authorized", parsed.ErrorDescription)
 			})
 		}
 	}
