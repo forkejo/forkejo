@@ -475,6 +475,8 @@ func (d *OneDevDownloader) GetPullRequests(page, perPage int) ([]*base.PullReque
 		Description    string    `json:"description"`
 		TargetBranch   string    `json:"targetBranch"`
 		SourceBranch   string    `json:"sourceBranch"`
+		TargetProject  int64     `json:"targetProjectId"`
+		SourceProject  int64     `json:"sourceProjectId"`
 		BaseCommitHash string    `json:"baseCommitHash"`
 		CloseInfo      *struct {
 			Date   *time.Time `json:"date"`
@@ -551,6 +553,7 @@ func (d *OneDevDownloader) GetPullRequests(page, perPage int) ([]*base.PullReque
 			},
 			ForeignIndex: pr.ID,
 			Context:      onedevIssueContext{IsPullRequest: true},
+			Flow:         int64(pullRequestFlow(pr.SourceProject != pr.TargetProject)),
 		})
 
 		// SECURITY: Ensure that the PR is safe

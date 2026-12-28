@@ -220,6 +220,20 @@ func ProcReceive(ctx context.Context, repo *repo_model.Repository, gitRepo *git.
 			continue
 		}
 
+		// The head branch of a migrated pull request can start with the name of an unrelated user.
+		if err := pr.LoadIssue(ctx); err != nil {
+			return nil, fmt.Errorf("failed to load the issue of the pull request: %w", err)
+		}
+		if !pr.Issue.IsPoster(pusher.ID) {
+			results = append(results, private.HookProcReceiveRefResult{
+				OriginalRef: opts.RefFullNames[i],
+				OldOID:      opts.OldCommitIDs[i],
+				NewOID:      opts.NewCommitIDs[i],
+				Err:         "The topic branch is used by a pull request of another user",
+			})
+			continue
+		}
+
 		result, err := procReceivePullRequest(ctx, repo, gitRepo, pr, opts.NewCommitIDs[i], opts.OldCommitIDs[i], opts.RefFullNames[i], pusher, forcePush)
 		if err != nil {
 			return nil, err
@@ -320,8 +334,11 @@ func UserNameChanged(ctx context.Context, user *user_model.User, newName string)
 	newName = strings.ToLower(newName)
 
 	for _, pull := range pulls {
-		pull.HeadBranch = strings.TrimPrefix(pull.HeadBranch, user.LowerName+"/")
-		pull.HeadBranch = newName + "/" + pull.HeadBranch
+		topicBranch, ok := strings.CutPrefix(pull.HeadBranch, user.LowerName+"/")
+		if !ok {
+			continue // the head branch of a migrated pull request can start with another name
+		}
+		pull.HeadBranch = newName + "/" + topicBranch
 		if err = pull.UpdateCols(ctx, "head_branch"); err != nil {
 			return err
 		}

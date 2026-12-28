@@ -726,24 +726,20 @@ func (g *GiteaLocalUploader) updateGitForPullRequest(pr *base.PullRequest) (head
 					i++
 				}
 			}
-
-			fetchArg := pr.Head.Ref + ":" + git.BranchPrefix + localRef
-			if strings.HasPrefix(fetchArg, "-") {
-				fetchArg = git.BranchPrefix + fetchArg
-			}
-
-			_, _, err = git.NewCommand(g.ctx, "fetch", "--no-tags").AddDashesAndList(remote, fetchArg).RunStdString(&git.RunOpts{Dir: g.repo.RepoPath()})
-			if err != nil {
-				log.Error("Fetch branch from %s failed: %v", pr.Head.CloneURL, err)
-				return head, nil
-			}
 			g.prHeadCache[pr.Head.CloneURL+":"+pr.Head.Ref] = localRef
-			head = localRef
 		}
 
-		// 5. Now if pr.Head.SHA == "" we should recover this to the head of this branch
+		// SECURITY: the head must not become a branch of the repository, pull requests from its branches are trusted
+		_, _, err = git.NewCommand(g.ctx, "fetch", "--no-tags").AddDashesAndList(remote, "+"+pr.Head.Ref+":"+pr.GetGitRefName()).RunStdString(&git.RunOpts{Dir: g.repo.RepoPath()})
+		if err != nil {
+			log.Error("Fetch branch from %s failed: %v", pr.Head.CloneURL, err)
+			return head, nil
+		}
+		head = localRef
+
+		// 5. Now if pr.Head.SHA == "" we should recover this to the head that was fetched
 		if pr.Head.SHA == "" {
-			headSha, err := g.gitRepo.GetBranchCommitID(localRef)
+			headSha, err := g.gitRepo.GetRefCommitID(pr.GetGitRefName())
 			if err != nil {
 				log.Error("unable to get head SHA of local head for PR #%d from %s in %s/%s. Error: %v", pr.Number, pr.Head.Ref, g.repoOwner, g.repoName, err)
 				return head, nil
@@ -871,7 +867,7 @@ func (g *GiteaLocalUploader) newPullRequest(pr *base.PullRequest) (*issues_model
 		MergeBase:  pr.Base.SHA,
 		Index:      pr.Number,
 		HasMerged:  pr.Merged,
-		Flow:       issues_model.PullRequestFlow(pr.Flow),
+		Flow:       pullRequestFlow(hasUntrustedHead(pr)),
 
 		Issue: &issue,
 	}

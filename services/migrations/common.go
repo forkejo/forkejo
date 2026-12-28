@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"strings"
 
+	issues_model "forgejo.org/models/issues"
 	system_model "forgejo.org/models/system"
 	"forgejo.org/modules/git"
 	"forgejo.org/modules/log"
 	base "forgejo.org/modules/migration"
+	"forgejo.org/modules/util"
 )
 
 // WarnAndNotice will log the provided message and send a repository notice
@@ -26,6 +28,16 @@ func hasBaseURL(toCheck, baseURL string) bool {
 		baseURL += "/"
 	}
 	return strings.HasPrefix(toCheck, baseURL)
+}
+
+// pullRequestFlow returns the flow to store for a pull request. Actions trusts pull requests with the GitHub flow,
+// because their head is a branch of the repository, so any other head needs the AGit flow.
+func pullRequestFlow(isUntrusted bool) issues_model.PullRequestFlow {
+	return util.Iif(isUntrusted, issues_model.PullRequestFlowAGit, issues_model.PullRequestFlowGithub)
+}
+
+func hasUntrustedHead(pr *base.PullRequest) bool {
+	return pr.Flow != int64(issues_model.PullRequestFlowGithub) || pr.IsForkPullRequest() || strings.HasPrefix(pr.Head.Ref, git.PullPrefix)
 }
 
 // CheckAndEnsureSafePR will check that a given PR is safe to download

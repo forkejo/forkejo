@@ -171,7 +171,7 @@ func ToAPIPullRequest(ctx context.Context, pr *issues_model.PullRequest, doer *u
 		defer gitRepo.Close()
 
 		apiPullRequest.Head.Sha, err = gitRepo.GetRefCommitID(pr.GetGitRefName())
-		if err != nil {
+		if err != nil && !git.IsErrNotExist(err) { // the head of a migrated pull request can be missing
 			log.Error("GetRefCommitID[%s]: %v", pr.GetGitRefName(), err)
 			return nil
 		}
