@@ -26,6 +26,8 @@ git merge -S --no-ff upstream/forgejo
 
 `v17.0/forkejo` merges only upstream's release tags, never the head of `upstream/v17.0/forgejo`, so that a diff against the tag shows only the fork's changes. Upstream doesn't sign its tags: before merging one, compare it with upstream's signed source release.
 
+If upstream raises `issueIndexerLatestVersion`, set it one higher than the fork's last released value. Otherwise existing issue indexes are not rebuilt.
+
 ## Adding a fix
 
 1. Start the branch where `main` and v17.0 split, so that it can be merged into both:
