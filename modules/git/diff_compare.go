@@ -31,15 +31,8 @@ func (repo *Repository) CheckIfDiffDiffers(base, oldCommitID, newCommitID string
 	}
 
 	if slices.Equal(oldMergeBases, newMergeBases) {
-		oldTree, err := repo.getTreeID(oldCommitID, env)
-		if err != nil {
-			return false, err
-		}
-		newTree, err := repo.getTreeID(newCommitID, env)
-		if err != nil {
-			return false, err
-		}
-		return oldTree != newTree, nil
+		diff, err := repo.getRawDiff(oldCommitID, newCommitID, env)
+		return diff != "", err
 	}
 
 	// A diff to only one of several merge bases does not show everything that
@@ -92,11 +85,8 @@ func (repo *Repository) checkIfUpdateDiffers(oldMergeBases []string, newMergeBas
 		return false, fmt.Errorf("unable to merge %s into %s: %w", oldCommitID, newMergeBase, err)
 	}
 
-	newTree, err := repo.getTreeID(newCommitID, env)
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(mergedTree) != newTree, nil
+	diff, err := repo.getRawDiff(strings.TrimSpace(mergedTree), newCommitID, env)
+	return diff != "", err
 }
 
 // getAllMergeBases returns the sorted merge bases of base and head, which are
@@ -113,18 +103,8 @@ func (repo *Repository) getAllMergeBases(base, head string, env []string) ([]str
 	return mergeBases, nil
 }
 
-func (repo *Repository) getTreeID(commitID string, env []string) (string, error) {
-	stdout, _, err := NewCommand(repo.Ctx, "rev-parse", "--verify").
-		AddDynamicArguments(commitID + "^{tree}").
-		RunStdString(&RunOpts{Dir: repo.Path, Env: env})
-	if err != nil {
-		return "", fmt.Errorf("unable to get the tree of %s: %w", commitID, err)
-	}
-	return strings.TrimSpace(stdout), nil
-}
-
 func (repo *Repository) getRawDiff(base, head string, env []string) (string, error) {
-	stdout, _, err := NewCommand(repo.Ctx, "diff-tree", "-r", "-z").
+	stdout, _, err := NewCommand(repo.Ctx, "diff-tree", "-r", "-z", "--ignore-submodules=none").
 		AddDynamicArguments(base, head).
 		RunStdString(&RunOpts{Dir: repo.Path, Env: env})
 	if err != nil {

@@ -184,6 +184,20 @@ func TestCheckIfDiffDiffersPush(t *testing.T) {
 		check(t, "base", "approved", true)
 	})
 
+	t.Run("Changed submodule with ignore = all", func(t *testing.T) {
+		setSubmodule := func(commitID string) {
+			run(t, "update-index", "--add", "--cacheinfo", "160000,"+commitID+",submodule")
+			run(t, "commit", "-m", "commit")
+		}
+
+		run(t, "switch", "-c", "submodule", "fork-point")
+		commit(t, map[string]string{".gitmodules": "[submodule \"submodule\"]\n\tpath = submodule\n\turl = ./submodule\n\tignore = all\n"})
+		setSubmodule(strings.Repeat("1", 40))
+		run(t, "switch", "-c", "submodule-changed")
+		setSubmodule(strings.Repeat("2", 40))
+		check(t, "base", "submodule", true)
+	})
+
 	t.Run("Unknown commit", func(t *testing.T) {
 		_, err := gitRepo.CheckIfDiffDiffers("base", Sha1ObjectFormat.EmptyObjectID().String(), "approved", nil)
 		require.Error(t, err)
