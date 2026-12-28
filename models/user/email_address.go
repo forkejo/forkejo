@@ -49,7 +49,7 @@ func IsErrEmailAddressNotExist(err error) bool {
 }
 
 func (err ErrEmailAddressNotExist) Error() string {
-	return fmt.Sprintf("Email address does not exist [email: %s]", err.Email)
+	return fmt.Sprintf("Email address does not exist [email: %q]", err.Email)
 }
 
 func (err ErrEmailAddressNotExist) Unwrap() error {
