@@ -888,48 +888,6 @@ func RetrieveRepoMetas(ctx *context.Context, repo *repo_model.Repository, isPull
 	return labels
 }
 
-// checkTemplateLabels checks the labels that a template presets and returns their IDs.
-func checkTemplateLabels(labels []*issues_model.Label, names []string) []int64 {
-	labelIDs := make([]int64, 0, len(names))
-	for _, name := range names {
-		for _, label := range labels {
-			if strings.EqualFold(label.Name, name) {
-				label.IsChecked = true
-				labelIDs = append(labelIDs, label.ID)
-				break
-			}
-		}
-	}
-	return labelIDs
-}
-
-// submittedTemplateLabelIDs returns the labels that the template of a submitted form presets.
-func submittedTemplateLabelIDs(ctx *context.Context) []int64 {
-	filename := ctx.FormString("template-file")
-	if filename == "" {
-		return nil
-	}
-	template, err := issue_template.UnmarshalFromRepo(ctx.Repo.GitRepo, ctx.Repo.Repository.DefaultBranch, filename)
-	if err != nil || len(template.Labels) == 0 {
-		return nil
-	}
-
-	labels, err := issues_model.GetLabelsByRepoID(ctx, ctx.Repo.Repository.ID, "", db.ListOptions{})
-	if err != nil {
-		ctx.ServerError("GetLabelsByRepoID", err)
-		return nil
-	}
-	if ctx.Repo.Owner.IsOrganization() {
-		orgLabels, err := issues_model.GetLabelsByOrgID(ctx, ctx.Repo.Owner.ID, "", db.ListOptions{})
-		if err != nil {
-			ctx.ServerError("GetLabelsByOrgID", err)
-			return nil
-		}
-		labels = append(labels, orgLabels...)
-	}
-	return checkTemplateLabels(labels, template.Labels)
-}
-
 // Tries to load and set an issue template. The first return value indicates if a template was loaded.
 func setTemplateIfExists(ctx *context.Context, ctxDataKey string, possibleFiles []string) (bool, map[string]error) {
 	commit, err := ctx.Repo.GitRepo.GetBranchCommit(ctx.Repo.Repository.DefaultBranch)
@@ -968,7 +926,7 @@ func setTemplateIfExists(ctx *context.Context, ctxDataKey string, possibleFiles 
 			ctx.Data["Fields"] = template.Fields
 		}
 		ctx.Data["TemplateFile"] = template.FileName
-		var labelIDs []int64
+		labelIDs := make([]string, 0, len(template.Labels))
 		if repoLabels, err := issues_model.GetLabelsByRepoID(ctx, ctx.Repo.Repository.ID, "", db.ListOptions{}); err == nil {
 			ctx.Data["Labels"] = repoLabels
 			if ctx.Repo.Owner.IsOrganization() {
@@ -978,14 +936,22 @@ func setTemplateIfExists(ctx *context.Context, ctxDataKey string, possibleFiles 
 				}
 			}
 
-			labelIDs = checkTemplateLabels(repoLabels, template.Labels)
+			for _, metaLabel := range template.Labels {
+				for _, repoLabel := range repoLabels {
+					if strings.EqualFold(repoLabel.Name, metaLabel) {
+						repoLabel.IsChecked = true
+						labelIDs = append(labelIDs, strconv.FormatInt(repoLabel.ID, 10))
+						break
+					}
+				}
+			}
 		}
 
 		if template.Ref != "" && !strings.HasPrefix(template.Ref, "refs/") { // Assume that the ref intended is always a branch - for tags users should use refs/tags/<ref>
 			template.Ref = git.BranchPrefix + template.Ref
 		}
 		ctx.Data["HasSelectedLabel"] = len(labelIDs) > 0
-		ctx.Data["label_ids"] = strings.Join(base.Int64sToStrings(labelIDs), ",")
+		ctx.Data["label_ids"] = strings.Join(labelIDs, ",")
 		ctx.Data["Reference"] = template.Ref
 		ctx.Data["RefEndName"] = git.RefName(template.Ref).ShortName()
 		return true, templateErrs
@@ -1158,7 +1124,10 @@ func ValidateRepoMetas(ctx *context.Context, form forms.CreateIssueForm, isPull 
 			ctx.Error(http.StatusForbidden, "user should have permission to set the project")
 			return nil, nil, 0, 0
 		}
-		return submittedTemplateLabelIDs(ctx), nil, 0, 0
+		// Readers only get the labels that the submitted template presets.
+		ctx.Data["label_ids"] = ""
+		setTemplateIfExists(ctx, issueTemplateKey, nil)
+		form = forms.CreateIssueForm{LabelIDs: ctx.Data["label_ids"].(string)}
 	}
 
 	labels := RetrieveRepoMetas(ctx, ctx.Repo.Repository, isPull)
@@ -1296,7 +1265,7 @@ func NewIssuePost(ctx *context.Context) {
 
 	content := form.Content
 	if filename := ctx.Req.Form.Get("template-file"); filename != "" {
-		if template, err := issue_template.UnmarshalFromRepo(ctx.Repo.GitRepo, ctx.Repo.Repository.DefaultBranch, filename); err == nil && template.Type() == api.IssueTemplateTypeYaml {
+		if template, err := issue_template.UnmarshalFromRepo(ctx.Repo.GitRepo, ctx.Repo.Repository.DefaultBranch, filename); err == nil {
 			content = issue_template.RenderToMarkdown(template, ctx.Req.Form)
 		}
 	}

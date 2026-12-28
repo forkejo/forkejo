@@ -112,6 +112,7 @@ func TestCreateIssueTemplateLabels(t *testing.T) {
 	onApplicationRun(t, func(t *testing.T, u *url.URL) {
 		const markdownTemplate = ".forgejo/issue_template/question.md"
 		const yamlTemplate = ".forgejo/issue_template/bug.yaml"
+		const plainTemplate = ".forgejo/issue_template/plain.md"
 		const pullTemplate = ".forgejo/PULL_REQUEST_TEMPLATE.md"
 
 		files := forgery.MapFS{
@@ -131,6 +132,12 @@ body:
     id: version
     attributes:
       label: Version
+`),
+			plainTemplate: forgery.MapFile(`---
+name: Plain
+about: Presets no labels
+---
+Your text
 `),
 			pullTemplate: forgery.MapFile(`---
 name: Change
@@ -159,21 +166,22 @@ Your change
 				newIssue := repo.Link() + "/issues/new"
 				all := fmt.Sprintf("%d,%d,%d", bug, question, secret)
 
-				form := func(t *testing.T, session *TestSession, url string) (template, labels, content string) {
+				form := func(t *testing.T, session *TestSession, url string) (template, fieldsTemplate, labels, content string) {
 					t.Helper()
 					page := NewHTMLParser(t, session.MakeRequest(t, NewRequest(t, "GET", url), http.StatusOK).Body)
-					return page.GetInputValueByName("template-file"), page.GetInputValueByID("label_ids"), page.doc.Find("textarea[name=content]").Text()
+					return page.GetInputValueByName("template"), page.GetInputValueByName("template-file"), page.GetInputValueByID("label_ids"), page.doc.Find("textarea[name=content]").Text()
 				}
 
 				t.Run("Markdown template", func(t *testing.T) {
 					defer tests.PrintCurrentTest(t)()
 
-					template, labels, content := form(t, reader, newIssue+"?template="+url.QueryEscape(markdownTemplate))
+					template, fieldsTemplate, labels, content := form(t, reader, newIssue+"?template="+url.QueryEscape(markdownTemplate))
 					assert.Equal(t, markdownTemplate, template)
+					assert.Empty(t, fieldsTemplate)
 					assert.Equal(t, fmt.Sprint(question), labels)
 					assert.Contains(t, content, "Your question")
 
-					issue := submitNewIssue(t, reader, newIssue, repo.ID, map[string]string{"title": "markdown", "template-file": template, "label_ids": all, "content": "My question"})
+					issue := submitNewIssue(t, reader, newIssue, repo.ID, map[string]string{"title": "markdown", "template": template, "label_ids": all, "content": "My question"})
 					assert.Equal(t, []int64{question}, labelIDsOfIssue(t, issue.ID))
 					assert.Equal(t, "My question", issue.Content)
 				})
@@ -181,19 +189,31 @@ Your change
 				t.Run("YAML template", func(t *testing.T) {
 					defer tests.PrintCurrentTest(t)()
 
-					template, _, _ := form(t, reader, newIssue+"?template="+url.QueryEscape(yamlTemplate))
+					template, fieldsTemplate, _, _ := form(t, reader, newIssue+"?template="+url.QueryEscape(yamlTemplate))
 					assert.Equal(t, yamlTemplate, template)
+					assert.Equal(t, yamlTemplate, fieldsTemplate)
 
-					issue := submitNewIssue(t, reader, newIssue, repo.ID, map[string]string{"title": "yaml", "template-file": template, "label_ids": all, "form-field-version": "17.0"})
+					issue := submitNewIssue(t, reader, newIssue, repo.ID, map[string]string{"title": "yaml", "template": template, "template-file": fieldsTemplate, "label_ids": all, "form-field-version": "17.0"})
 					assert.Equal(t, yamlLabels, labelIDsOfIssue(t, issue.ID))
 					assert.Contains(t, issue.Content, "17.0")
+				})
+
+				t.Run("Template without labels", func(t *testing.T) {
+					defer tests.PrintCurrentTest(t)()
+
+					template, _, labels, _ := form(t, reader, newIssue+"?template="+url.QueryEscape(plainTemplate))
+					assert.Equal(t, plainTemplate, template)
+					assert.Empty(t, labels)
+
+					issue := submitNewIssue(t, reader, newIssue, repo.ID, map[string]string{"title": "plain", "template": template, "label_ids": all, "content": "text"})
+					assert.Empty(t, labelIDsOfIssue(t, issue.ID))
 				})
 
 				t.Run("No template", func(t *testing.T) {
 					defer tests.PrintCurrentTest(t)()
 
 					for i, template := range []string{"", "README.md", "missing.md", "../" + yamlTemplate} {
-						issue := submitNewIssue(t, reader, newIssue, repo.ID, map[string]string{"title": fmt.Sprint("none ", i), "template-file": template, "label_ids": all, "content": "text"})
+						issue := submitNewIssue(t, reader, newIssue, repo.ID, map[string]string{"title": fmt.Sprint("none ", i), "template": template, "label_ids": all, "content": "text"})
 						assert.Empty(t, labelIDsOfIssue(t, issue.ID), template)
 						assert.Equal(t, "text", issue.Content)
 					}
@@ -202,10 +222,14 @@ Your change
 				t.Run("Writer", func(t *testing.T) {
 					defer tests.PrintCurrentTest(t)()
 
-					issue := submitNewIssue(t, writer, newIssue, repo.ID, map[string]string{"title": "without", "template-file": markdownTemplate, "label_ids": "", "content": "text"})
+					template, _, labels, _ := form(t, writer, newIssue+"?template="+url.QueryEscape(markdownTemplate))
+					assert.Equal(t, markdownTemplate, template)
+					assert.Equal(t, fmt.Sprint(question), labels)
+
+					issue := submitNewIssue(t, writer, newIssue, repo.ID, map[string]string{"title": "without", "template": template, "label_ids": "", "content": "text"})
 					assert.Empty(t, labelIDsOfIssue(t, issue.ID))
 					assert.Equal(t, "text", issue.Content)
-					issue = submitNewIssue(t, writer, newIssue, repo.ID, map[string]string{"title": "other", "template-file": markdownTemplate, "label_ids": fmt.Sprint(secret), "content": "text"})
+					issue = submitNewIssue(t, writer, newIssue, repo.ID, map[string]string{"title": "other", "template": template, "label_ids": fmt.Sprint(secret), "content": "text"})
 					assert.Equal(t, []int64{secret}, labelIDsOfIssue(t, issue.ID))
 				})
 
@@ -219,12 +243,16 @@ Your change
 					}).AddTokenAuth(token), http.StatusCreated)
 
 					compare := repo.Link() + "/compare/main...change"
-					template, labels, content := form(t, reader, compare+"?expand=1")
+					template, _, labels, content := form(t, reader, compare+"?expand=1")
 					assert.Equal(t, pullTemplate, template)
 					assert.Equal(t, fmt.Sprint(question), labels)
 					assert.Contains(t, content, "Your change")
 
-					issue := submitNewIssue(t, reader, compare, repo.ID, map[string]string{"title": "pull", "template-file": template, "label_ids": all, "content": "My change"})
+					writerTemplate, _, writerLabels, _ := form(t, writer, compare+"?expand=1")
+					assert.Equal(t, template, writerTemplate)
+					assert.Equal(t, labels, writerLabels)
+
+					issue := submitNewIssue(t, reader, compare, repo.ID, map[string]string{"title": "pull", "template": template, "label_ids": all, "content": "My change"})
 					assert.True(t, issue.IsPull)
 					assert.Equal(t, []int64{question}, labelIDsOfIssue(t, issue.ID))
 					assert.Equal(t, "My change", issue.Content)
