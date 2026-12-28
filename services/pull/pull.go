@@ -243,6 +243,12 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 	pr.CommitsAhead = divergence.Ahead
 	pr.CommitsBehind = divergence.Behind
 
+	ctx, committer, err := db.TxContext(ctx)
+	if err != nil {
+		return err
+	}
+	defer committer.Close()
+
 	if err := pr.UpdateColsIfNotMerged(ctx, "merge_base", "status", "conflicted_files", "changed_protected_files", "base_branch", "commits_ahead", "commits_behind"); err != nil {
 		return err
 	}
@@ -260,7 +266,12 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 		return fmt.Errorf("CreateChangeTargetBranchComment: %w", err)
 	}
 
-	return nil
+	pr.Issue.PullRequest = pr
+	if err := issues_model.RecalculateReviewsOfficial(ctx, pr.Issue); err != nil {
+		return fmt.Errorf("RecalculateReviewsOfficial: %w", err)
+	}
+
+	return committer.Commit()
 }
 
 func checkForInvalidation(ctx context.Context, requests issues_model.PullRequestList, repoID int64, doer *user_model.User, newCommitID string) error {
