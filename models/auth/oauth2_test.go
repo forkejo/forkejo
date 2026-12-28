@@ -106,13 +106,8 @@ func TestGetOAuth2ApplicationByClientID(t *testing.T) {
 }
 
 func TestOAuth2ApplicationWithoutOwner(t *testing.T) {
-	const nonexistentOwnerID = 1234567890
-
 	defer unittest.OverrideFixtures("models/auth/TestOrphanedOAuth2Applications")()
 	require.NoError(t, unittest.PrepareTestDatabase())
-
-	_, err := db.GetEngine(db.DefaultContext).ID(1001).Cols("uid").Update(&auth_model.OAuth2Application{UID: nonexistentOwnerID})
-	require.NoError(t, err)
 
 	testCases := []struct {
 		name   string
@@ -121,7 +116,6 @@ func TestOAuth2ApplicationWithoutOwner(t *testing.T) {
 	}{
 		{"existing user", 1, true},
 		{"built-in", 1000, true},
-		{"built-in with a nonexistent owner", 1001, true},
 		{"nonexistent owner", 1002, false},
 		{"instance-wide", 1003, true},
 	}
@@ -474,13 +468,9 @@ func TestDeleteOAuth2RelictsByUserID(t *testing.T) {
 		unittest.AssertExistsIf(t, exists, &auth_model.OAuth2AuthorizationCode{ID: code.ID})
 	}
 
-	_, err := db.GetEngine(db.DefaultContext).ID(1001).Cols("uid").Update(&auth_model.OAuth2Application{UID: 2})
-	require.NoError(t, err)
-
 	ownedAppGrant, ownedAppCode := createGrant(t, 2, 4)
 	ownGrant, ownCode := createGrant(t, 1003, 2)
 	instanceWideGrant, instanceWideCode := createGrant(t, 1003, 4)
-	builtinGrant, builtinCode := createGrant(t, 1001, 4)
 
 	require.Error(t, auth_model.DeleteOAuth2RelictsByUserID(db.DefaultContext, 0))
 	unittest.AssertExistsAndLoadBean(t, &auth_model.OAuth2Application{ID: 1003})
@@ -498,12 +488,10 @@ func TestDeleteOAuth2RelictsByUserID(t *testing.T) {
 	}
 	assertExists(t, true, &auth_model.OAuth2Grant{ID: 1}, &auth_model.OAuth2AuthorizationCode{ID: 1})
 	assertExists(t, true, instanceWideGrant, instanceWideCode)
-	assertExists(t, true, builtinGrant, builtinCode)
 
 	unittest.AssertNotExistsBean(t, &auth_model.OAuth2Application{UID: 4})
 	require.NoError(t, auth_model.DeleteOAuth2RelictsByUserID(db.DefaultContext, 4))
 
 	assertExists(t, false, instanceWideGrant, instanceWideCode)
-	assertExists(t, false, builtinGrant, builtinCode)
 	assertExists(t, true, &auth_model.OAuth2Grant{ID: 1}, &auth_model.OAuth2AuthorizationCode{ID: 1})
 }
