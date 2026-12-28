@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -272,12 +273,11 @@ func doAPIMergePullRequestForm(t *testing.T, ctx APITestContext, owner, repo str
 
 		resp = ctx.Session.MakeRequest(t, req, NoExpectedStatus)
 
-		if resp.Code != http.StatusMethodNotAllowed {
+		if resp.Code != http.StatusMethodNotAllowed && resp.Code != http.StatusConflict {
 			break
 		}
-		err := api.APIError{}
-		DecodeJSON(t, resp, &err)
-		if err.Message != "Please try again later" {
+		body := resp.Body.String()
+		if !strings.Contains(body, "Please try again later") && !strings.Contains(body, "head out of date") {
 			break
 		}
 		queue.GetManager().FlushAll(t.Context(), 5*time.Second)

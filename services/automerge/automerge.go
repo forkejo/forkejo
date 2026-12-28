@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"forgejo.org/models"
 	"forgejo.org/models/db"
 	issues_model "forgejo.org/models/issues"
 	access_model "forgejo.org/models/perm/access"
@@ -180,6 +181,10 @@ func handlePullRequestAutoMerge(pullID int64, sha string) {
 			log.Warn("Head branch of auto merge %-v does not exist [HeadRepoID: %d, Branch: %s]", pr, pr.HeadRepoID, pr.HeadBranch)
 			return
 		}
+		if branchCommitID, err := headGitRepo.GetBranchCommitID(pr.HeadBranch); err != nil || branchCommitID != sha {
+			log.Info("Head branch of auto merge %-v is not at [%s], a new request is expected once the push is processed", pr, sha)
+			return
+		}
 	case issues_model.PullRequestFlowAGit:
 		headBranchExist := baseGitRepo.IsReferenceExist(pr.GetGitRefName())
 		if !headBranchExist {
@@ -228,7 +233,17 @@ func handlePullRequestAutoMerge(pullID int64, sha string) {
 		log.Error("DeleteScheduledAutoMerge[%d]: %v", pr.ID, err)
 	}
 
-	if err := pull_service.Merge(ctx, pr, doer, baseGitRepo, scheduledPRM.MergeStyle, "", scheduledPRM.Message, true); err != nil {
+	if err := pull_service.Merge(ctx, pr, doer, baseGitRepo, scheduledPRM.MergeStyle, sha, scheduledPRM.Message, true); err != nil {
+		if models.IsErrSHADoesNotMatch(err) {
+			log.Info("Head of auto merge %-v changed, scheduling it again: %v", pr, err)
+			if err := pull_model.ScheduleAutoMerge(ctx, doer, pr.ID, scheduledPRM.MergeStyle, scheduledPRM.Message, scheduledPRM.DeleteBranchAfterMerge); err != nil {
+				log.Error("ScheduleAutoMerge[%d]: %v", pr.ID, err)
+				return
+			}
+			// The check of the new head can have been skipped while the merge was not scheduled.
+			StartPRCheckAndAutoMerge(ctx, pr)
+			return
+		}
 		log.Error("pull_service.Merge: %v", err)
 		// FIXME: if merge failed, we should display some error message to the pull request page.
 		// The resolution is add a new column on automerge table named `error_message` to store the error message and displayed
