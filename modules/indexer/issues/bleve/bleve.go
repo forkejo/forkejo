@@ -23,7 +23,7 @@ import (
 const (
 	issueIndexerAnalyzer      = "issueIndexer"
 	issueIndexerDocType       = "issueIndexerDocType"
-	issueIndexerLatestVersion = 8
+	issueIndexerLatestVersion = 8 // Forgejo: 7
 )
 
 const unicodeNormalizeName = "unicodeNormalize"
