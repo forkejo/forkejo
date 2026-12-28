@@ -402,7 +402,7 @@ func fixtureCreatePullRequest(t *testing.T, permissions *apiv1_permissions.Permi
 	require.NoError(t, committer.Commit())
 	require.NoError(t, pr.LoadBaseRepo(ctx))
 	require.NoError(t, pr.LoadHeadRepo(ctx))
-	require.NoError(t, pull_service.PushToBaseRepo(ctx, pr))
+	require.NoError(t, pull_service.PushToBaseRepo(ctx, pr, nil))
 }
 
 func fixtureSetRepository(t *testing.T, permissions *apiv1_permissions.Permissions, name string, init, private, archived bool, collaboratorName string) {

@@ -3239,7 +3239,7 @@ func NewComment(ctx *context.Context) {
 
 					if prHeadCommitID != headBranchCommitID {
 						// force push to base repo
-						if err := pull_service.PushToBaseRepo(ctx, pull); err != nil {
+						if err := pull_service.PushToBaseRepo(ctx, pull, ctx.Doer); err != nil {
 							ctx.ServerError("force push error", err)
 							return
 						}
