@@ -419,13 +419,11 @@ func CreatePushMirror(ctx *context.APIContext, mirrorOption *api.CreatePushMirro
 		pushMirror.PublicKey = string(publicKey)
 	}
 
-	if err := pushMirror.SetHostKeys(strings.Join(mirrorOption.SSHHostKeys, "\n")); err != nil {
-		ctx.Error(http.StatusBadRequest, "CreatePushMirror", fmt.Errorf("ssh_host_keys: %w", err))
-		return
-	}
-	if len(mirrorOption.SSHHostKeys) > 0 && pushMirror.HostKeys == "" {
-		ctx.Error(http.StatusBadRequest, "CreatePushMirror", "ssh_host_keys: no key found")
-		return
+	if len(mirrorOption.SSHHostKeys) > 0 {
+		if err := pushMirror.SetHostKeys(strings.Join(mirrorOption.SSHHostKeys, "\n")); err != nil {
+			ctx.Error(http.StatusBadRequest, "CreatePushMirror", fmt.Errorf("ssh_host_keys: %w", err))
+			return
+		}
 	}
 
 	if err = db.Insert(ctx, pushMirror); err != nil {

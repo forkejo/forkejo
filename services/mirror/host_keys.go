@@ -9,15 +9,11 @@ import (
 
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/modules/log"
-	"forgejo.org/modules/repository"
 )
 
 // writeHostKeys writes the pinned host keys of the push mirror to a temporary known_hosts file.
 // The path is empty if the push mirror has none.
 func writeHostKeys(ctx context.Context, m *repo_model.PushMirror) (path string, remove func(), err error) {
-	if m.PublicKey == "" {
-		return "", func() {}, nil
-	}
 	if err := m.LoadHostKeys(ctx); err != nil {
 		return "", nil, err
 	}
@@ -43,16 +39,4 @@ func writeHostKeys(ctx context.Context, m *repo_model.PushMirror) (path string, 
 		return "", nil, err
 	}
 	return f.Name(), remove, nil
-}
-
-func pushMirrorWikiRemoteURL(ctx context.Context, m *repo_model.PushMirror, addr string) (string, error) {
-	knownHostsPath, remove, err := writeHostKeys(ctx, m)
-	if err != nil {
-		return "", err
-	}
-	defer remove()
-	if knownHostsPath == "" {
-		return repository.WikiRemoteURL(ctx, addr), nil
-	}
-	return repository.WikiRemoteURLWithHostKeys(ctx, addr, knownHostsPath), nil
 }
