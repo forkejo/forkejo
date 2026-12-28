@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"forgejo.org/models/db"
+	git_model "forgejo.org/models/git"
 	issues_model "forgejo.org/models/issues"
 	repo_model "forgejo.org/models/repo"
 	user_model "forgejo.org/models/user"
@@ -388,17 +390,27 @@ func SubmitReview(ctx context.Context, doer *user_model.User, gitRepo *git.Repos
 
 	pr := issue.PullRequest
 	var stale bool
+	unlock := func() {}
 	if reviewType != issues_model.ReviewTypeApprove && reviewType != issues_model.ReviewTypeReject {
 		stale = false
 	} else {
+		// The target branch must not change until the review is stored.
+		unlock = sync.OnceFunc(pullWorkingPool.Lock(fmt.Sprint(pr.ID)))
+		defer unlock()
+
+		latest, err := issues_model.GetPullRequestByID(ctx, pr.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		stale = pr.BaseBranch != latest.BaseBranch // changed while waiting for the lock
+		pr.BaseBranch = latest.BaseBranch
+
 		headCommitID, err := gitRepo.GetRefCommitID(pr.GetGitRefName())
 		if err != nil {
 			return nil, nil, err
 		}
 
-		if headCommitID == commitID {
-			stale = false
-		} else {
+		if !stale && headCommitID != commitID {
 			testPatchCtx, err := getTestPatchCtx(ctx, pr, true)
 			defer testPatchCtx.close()
 			if err != nil {
@@ -416,6 +428,7 @@ func SubmitReview(ctx context.Context, doer *user_model.User, gitRepo *git.Repos
 	if err != nil {
 		return nil, nil, err
 	}
+	unlock()
 
 	mentions, err := issues_model.FindAndUpdateIssueMentions(ctx, issue, doer, comm.Content)
 	if err != nil {
@@ -439,8 +452,31 @@ func SubmitReview(ctx context.Context, doer *user_model.User, gitRepo *git.Repos
 	return review, comm, nil
 }
 
-// DismissApprovalReviews dismiss all approval reviews because of new commits
-func DismissApprovalReviews(ctx context.Context, doer *user_model.User, pull *issues_model.PullRequest) error {
+// markReviewsAsStale also dismisses the approvals if the protection rule of the target branch says so. It returns the
+// comments for notifyDismissedReviews.
+func markReviewsAsStale(ctx context.Context, doer *user_model.User, pr *issues_model.PullRequest) ([]*issues_model.Comment, error) {
+	if err := issues_model.MarkReviewsAsStale(ctx, pr.IssueID); err != nil {
+		return nil, fmt.Errorf("MarkReviewsAsStale: %w", err)
+	}
+
+	pb, err := git_model.GetFirstMatchProtectedBranchRule(ctx, pr.BaseRepoID, pr.BaseBranch)
+	if err != nil {
+		return nil, fmt.Errorf("GetFirstMatchProtectedBranchRule: %w", err)
+	}
+	if pb == nil || !pb.DismissStaleApprovals {
+		return nil, nil
+	}
+
+	comments, err := DismissApprovalReviews(ctx, doer, pr)
+	if err != nil {
+		return nil, fmt.Errorf("DismissApprovalReviews: %w", err)
+	}
+	return comments, nil
+}
+
+// DismissApprovalReviews dismiss all approval reviews because the pull request changed. It returns the comments for
+// notifyDismissedReviews.
+func DismissApprovalReviews(ctx context.Context, doer *user_model.User, pull *issues_model.PullRequest) ([]*issues_model.Comment, error) {
 	reviews, err := issues_model.FindReviews(ctx, issues_model.FindReviewOptions{
 		ListOptions: db.ListOptionsAll,
 		IssueID:     pull.IssueID,
@@ -448,11 +484,11 @@ func DismissApprovalReviews(ctx context.Context, doer *user_model.User, pull *is
 		Dismissed:   optional.Some(false),
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := reviews.LoadIssues(ctx); err != nil {
-		return err
+		return nil, err
 	}
 
 	comments := make([]*issues_model.Comment, 0, len(reviews))
@@ -464,7 +500,7 @@ func DismissApprovalReviews(ctx context.Context, doer *user_model.User, pull *is
 
 			comment, err := issues_model.CreateComment(ctx, &issues_model.CreateCommentOptions{
 				Doer:     doer,
-				Content:  "New commits pushed, approval review dismissed automatically according to repository settings",
+				Content:  "Pull request changed, approval review dismissed automatically according to repository settings",
 				Type:     issues_model.CommentTypeDismissReview,
 				ReviewID: review.ID,
 				Issue:    review.Issue,
@@ -481,14 +517,16 @@ func DismissApprovalReviews(ctx context.Context, doer *user_model.User, pull *is
 		}
 		return nil
 	}); err != nil {
-		return err
+		return nil, err
 	}
+	return comments, nil
+}
 
-	// Not in the transaction, because the notifications read the reviews again.
+// notifyDismissedReviews must not be called in the transaction, because the notifications read the reviews again.
+func notifyDismissedReviews(ctx context.Context, doer *user_model.User, comments []*issues_model.Comment) {
 	for _, comment := range comments {
 		notify_service.PullReviewDismiss(ctx, doer, comment.Review, comment)
 	}
-	return nil
 }
 
 // DismissReview dismissing stale review by repo admin
