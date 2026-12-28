@@ -90,6 +90,34 @@ func HookPostReceive(ctx *app_context.PrivateContext) {
 		}
 	}
 
+	var updateRepoErr error
+
+	// Handle push options before queueing the push updates: updating the repository saves
+	// all its columns, which would overwrite the ones the queue changes (e.g. is_empty).
+	if !opts.GetGitPushOptions().Empty() {
+		// load the repository
+		if repo == nil {
+			repo = loadRepository(ctx, ownerName, repoName)
+			if ctx.Written() {
+				// Error handled in loadRepository
+				return
+			}
+			wasEmpty = repo.IsEmpty
+		}
+
+		isPrivate := opts.GetGitPushOptions().GetBool(pushoptions.RepoPrivate, repo.IsPrivate)
+		isTemplate := opts.GetGitPushOptions().GetBool(pushoptions.RepoTemplate, repo.IsTemplate)
+		visibilityChanged := repo.IsPrivate != isPrivate
+		if visibilityChanged || repo.IsTemplate != isTemplate {
+			repo.IsPrivate = isPrivate
+			repo.IsTemplate = isTemplate
+			if err := repo_service.UpdateRepository(ctx, repo, visibilityChanged); err != nil {
+				log.Error("Failed to Update: %s/%s Error: %v", ownerName, repoName, err)
+				updateRepoErr = err // returned later, because Git has already accepted the push
+			}
+		}
+	}
+
 	if repo != nil && len(updates) > 0 {
 		branchesToSync := make([]*repo_module.PushUpdateOptions, 0, len(updates))
 		for _, update := range updates {
@@ -167,27 +195,12 @@ func HookPostReceive(ctx *app_context.PrivateContext) {
 		}
 	}
 
-	// Handle Push Options
-	if !opts.GetGitPushOptions().Empty() {
-		// load the repository
-		if repo == nil {
-			repo = loadRepository(ctx, ownerName, repoName)
-			if ctx.Written() {
-				// Error handled in loadRepository
-				return
-			}
-			wasEmpty = repo.IsEmpty
-		}
-
-		repo.IsPrivate = opts.GetGitPushOptions().GetBool(pushoptions.RepoPrivate, repo.IsPrivate)
-		repo.IsTemplate = opts.GetGitPushOptions().GetBool(pushoptions.RepoTemplate, repo.IsTemplate)
-		if err := repo_model.UpdateRepositoryCols(ctx, repo, "is_private", "is_template"); err != nil {
-			log.Error("Failed to Update: %s/%s Error: %v", ownerName, repoName, err)
-			ctx.JSON(http.StatusInternalServerError, private.HookPostReceiveResult{
-				Err: fmt.Sprintf("Failed to Update: %s/%s Error: %v", ownerName, repoName, err),
-			})
-			return
-		}
+	if updateRepoErr != nil {
+		ctx.JSON(http.StatusInternalServerError, private.Response{
+			Err:     fmt.Sprintf("Failed to Update: %s/%s Error: %v", ownerName, repoName, updateRepoErr),
+			UserMsg: "The push was accepted, but its options could not be applied to the repository.",
+		})
+		return
 	}
 
 	results := make([]private.HookPostReceiveBranchResult, 0, len(opts.OldCommitIDs))
