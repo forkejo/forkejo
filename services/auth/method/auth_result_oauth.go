@@ -8,6 +8,7 @@ import (
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/optional"
 	"forgejo.org/services/auth"
+	"forgejo.org/services/authz"
 )
 
 var _ auth.AuthenticationResult = &oAuth2JWTAuthenticationResult{}
@@ -33,4 +34,13 @@ func (r *oAuth2JWTAuthenticationResult) Scope() optional.Option[auth_model.Acces
 
 func (r *oAuth2JWTAuthenticationResult) OAuth2GrantScopes() optional.Option[string] {
 	return optional.Some(r.grantScopes)
+}
+
+func (r *oAuth2JWTAuthenticationResult) Reducer() authz.AuthorizationReducer {
+	if hasScope, scope := r.scope.Get(); hasScope {
+		if publicOnly, err := scope.PublicOnly(); err != nil || publicOnly {
+			return &authz.PublicReposAuthorizationReducer{}
+		}
+	}
+	return nil
 }
