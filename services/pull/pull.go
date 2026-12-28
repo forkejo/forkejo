@@ -428,9 +428,6 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 		}
 		notifyDismissedReviews(ctx, doer, dismissed)
 	}
-	if err := issues_model.MarkReviewsAsNotStale(ctx, pr.IssueID, newCommitID); err != nil {
-		log.Error("MarkReviewsAsNotStale: %v", err)
-	}
 
 	if testPatchErr != nil {
 		return nil

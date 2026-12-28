@@ -948,6 +948,27 @@ func TestPullRequestStaleReview(t *testing.T) {
 			session.MakeRequest(t, req, http.StatusOK)
 		}
 
+		reviewAgain := func(t *testing.T, commitID string, pr *issues_model.PullRequest) *issues_model.Review {
+			t.Helper()
+
+			req := NewRequestWithValues(t, "POST", fmt.Sprintf("/%s/pulls/%d/files/reviews/submit", repo.FullName(), pr.Index), map[string]string{
+				"commit_id": commitID,
+				"content":   "still looks good",
+				"type":      "comment",
+			})
+			session.MakeRequest(t, req, http.StatusOK)
+			return unittest.AssertExistsAndLoadBean(t, &issues_model.Review{IssueID: pr.IssueID, Content: "still looks good"})
+		}
+
+		// The divergence is updated after the reviews.
+		waitForCommitsAhead := func(t *testing.T, pr *issues_model.PullRequest, commitsAhead int) {
+			t.Helper()
+
+			require.Eventually(t, func() bool {
+				return unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{ID: pr.ID}).CommitsAhead == commitsAhead
+			}, time.Second*10, time.Millisecond*50)
+		}
+
 		t.Run("Across repositories", func(t *testing.T) {
 			testRepoFork(t, session, "user2", repo.Name, "org3", "forked-repo")
 
@@ -998,31 +1019,33 @@ func TestPullRequestStaleReview(t *testing.T) {
 				unittest.AssertExistsIf(t, false, &issues_model.Review{IssueID: pr.IssueID}, "stale = false")
 			})
 
-			t.Run("Mark unstale", func(t *testing.T) {
+			t.Run("Stay stale", func(t *testing.T) {
 				defer tests.PrintCurrentTest(t)()
+
+				waitForCommitsAhead(t, pr, 2)
 
 				// Force push the PR to the first commit.
 				require.NoError(t, git.NewCommand(t.Context(), "reset", "--hard", "HEAD~1").Run(&git.RunOpts{Dir: dstPath}))
 				require.NoError(t, git.NewCommand(t.Context(), "push", "--force-with-lease", "origin", "main").Run(&git.RunOpts{Dir: dstPath}))
+				waitForCommitsAhead(t, pr, 1)
 
-				// There does not exist a review that is stale, because all reviews
-				// are based on the first commit and thus all reviews are no longer marked
-				// as stale.
-				assert.Eventually(t, func() bool {
-					return !unittest.BeanExists(t, &issues_model.Review{IssueID: pr.IssueID}, "stale = true")
-				}, time.Second*10, time.Microsecond*100)
+				// All reviews are based on the first commit, but they stay stale.
+				unittest.AssertExistsIf(t, false, &issues_model.Review{IssueID: pr.IssueID}, "stale = false")
 			})
 
 			t.Run("Diff did not change", func(t *testing.T) {
 				defer tests.PrintCurrentTest(t)()
 
+				review := reviewAgain(t, firstCommitID, pr)
+				assert.False(t, review.Stale)
+
 				// Create a empty commit and push it to the PR.
 				require.NoError(t, git.NewCommand(t.Context(), "commit", "--allow-empty", "-m", "Empty commit").Run(&git.RunOpts{Dir: dstPath}))
 				require.NoError(t, git.NewCommand(t.Context(), "push", "origin", "main").Run(&git.RunOpts{Dir: dstPath}))
+				waitForCommitsAhead(t, pr, 2)
 
-				// There does not exist a review that is stale, because the diff did not
-				// change.
-				unittest.AssertExistsIf(t, false, &issues_model.Review{IssueID: pr.IssueID}, "stale = true")
+				// The new review is not stale, because the diff did not change.
+				assert.False(t, unittest.AssertExistsAndLoadBean(t, &issues_model.Review{ID: review.ID}).Stale)
 			})
 		})
 
@@ -1069,29 +1092,29 @@ func TestPullRequestStaleReview(t *testing.T) {
 				unittest.AssertExistsIf(t, false, &issues_model.Review{IssueID: pr.IssueID}, "stale = false")
 			})
 
-			t.Run("Mark unstale", func(t *testing.T) {
+			t.Run("Stay stale", func(t *testing.T) {
 				defer tests.PrintCurrentTest(t)()
 
 				// Force push the PR to the first commit.
 				require.NoError(t, git.NewCommand(t.Context(), "reset", "--hard", "HEAD~1").Run(&git.RunOpts{Dir: dstPath}))
 				require.NoError(t, git.NewCommand(t.Context(), "push", "origin", "HEAD:refs/for/main", "-o", "topic=agit-pr", "-o", "force-push").Run(&git.RunOpts{Dir: dstPath}))
 
-				// There does not exist a review that is stale, because all reviews
-				// are based on the first commit and thus all reviews are no longer marked
-				// as stale.
-				unittest.AssertExistsIf(t, false, &issues_model.Review{IssueID: pr.IssueID}, "stale = true")
+				// All reviews are based on the first commit, but they stay stale.
+				unittest.AssertExistsIf(t, false, &issues_model.Review{IssueID: pr.IssueID}, "stale = false")
 			})
 
 			t.Run("Diff did not change", func(t *testing.T) {
 				defer tests.PrintCurrentTest(t)()
 
+				review := reviewAgain(t, firstCommitID, pr)
+				assert.False(t, review.Stale)
+
 				// Create a empty commit and push it to the PR.
 				require.NoError(t, git.NewCommand(t.Context(), "commit", "--allow-empty", "-m", "Empty commit").Run(&git.RunOpts{Dir: dstPath}))
 				require.NoError(t, git.NewCommand(t.Context(), "push", "origin", "HEAD:refs/for/main", "-o", "topic=agit-pr").Run(&git.RunOpts{Dir: dstPath}))
 
-				// There does not exist a review that is stale, because the diff did not
-				// change.
-				unittest.AssertExistsIf(t, false, &issues_model.Review{IssueID: pr.IssueID}, "stale = true")
+				// The new review is not stale, because the diff did not change.
+				assert.False(t, unittest.AssertExistsAndLoadBean(t, &issues_model.Review{ID: review.ID}).Stale)
 			})
 		})
 	})
