@@ -289,18 +289,19 @@ type ForgejoRelease struct {
 
 func (g *GiteaDownloader) convertGiteaRelease(rel *ForgejoRelease) *base.Release {
 	r := &base.Release{
-		TagName:          rel.TagName,
-		TargetCommitish:  rel.Target,
-		Name:             rel.Title,
-		Body:             rel.Note,
-		Draft:            rel.IsDraft,
-		Prerelease:       rel.IsPrerelease,
+		TagName:         rel.TagName,
+		TargetCommitish: rel.Target,
+		Name:            rel.Title,
+		Body:            rel.Note,
+		Draft:           rel.IsDraft,
+		Prerelease:      rel.IsPrerelease,
+		PublisherID:     rel.Publisher.ID,
+		PublisherName:   rel.Publisher.UserName,
+		PublisherEmail:  rel.Publisher.Email,
+		Published:       rel.PublishedAt,
+		Created:         rel.CreatedAt,
+
 		HideArchiveLinks: rel.HideArchiveLinks,
-		PublisherID:      rel.Publisher.ID,
-		PublisherName:    rel.Publisher.UserName,
-		PublisherEmail:   rel.Publisher.Email,
-		Published:        rel.PublishedAt,
-		Created:          rel.CreatedAt,
 	}
 
 	httpClient := allowlist.NewMigrationHTTPClient()
