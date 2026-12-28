@@ -343,6 +343,29 @@ func TestRenameUser(t *testing.T) {
 	})
 }
 
+func TestRenameUserNoReplyAddress(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	defer test.MockVariableValue(&setting.Service.NoReplyAddress, "noreply.example.org")()
+	defer test.MockVariableValue(&setting.Service.RegisterEmailConfirm, false)()
+
+	user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 4})
+	name, email := user.Name, user.GetPlaceholderEmail()
+	assertEmailOf := func(t *testing.T, userID int64) {
+		t.Helper()
+		found, err := user_model.GetUserByEmail(t.Context(), email)
+		require.NoError(t, err)
+		assert.Equal(t, userID, found.ID)
+	}
+
+	require.NoError(t, AddEmailAddresses(t.Context(), user, []string{email}))
+	require.NoError(t, RenameUser(t.Context(), user, "renamed-user"))
+	assertEmailOf(t, user.ID)
+
+	nextUser := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5})
+	require.NoError(t, RenameUser(t.Context(), nextUser, name))
+	assertEmailOf(t, nextUser.ID)
+}
+
 func TestCreateUser_Issue5882(t *testing.T) {
 	// Init settings
 	_ = setting.Admin
