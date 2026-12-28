@@ -36,6 +36,9 @@ func (r *testAuthenticationResult) Reducer() authz.AuthorizationReducer {
 func TestAllowAdminOverride(t *testing.T) {
 	denyingReducer := authz.NewMockAuthorizationReducer(t)
 	denyingReducer.On("AllowAdminOverride").Return(false)
+	allowAdminOverride := func(authentication auth.AuthenticationResult) bool {
+		return (&Context{Authentication: authentication}).Reducer().AllowAdminOverride()
+	}
 
 	assert.True(t, allowAdminOverride(nil))
 	assert.True(t, allowAdminOverride(&testAuthenticationResult{}))
