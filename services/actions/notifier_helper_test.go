@@ -436,3 +436,113 @@ func TestActionsNotifier_PermissionsWarning(t *testing.T) {
 	assert.Equal(t, []actions_model.PreExecutionWarning{1}, run.PreExecutionWarningCodes)
 	assert.Equal(t, [][]any{{"j1", "https://forgejo.org/docs/v0.0/user/api/authorized-integrations/"}}, run.PreExecutionWarningDetails) // derived from setting.AppDocsVer
 }
+
+func testActionsNotifierPushInDeployConcurrencyGroup(t *testing.T, repo *repo_model.Repository, doer *user_model.User, commitID string) *actions_model.ActionRun {
+	t.Helper()
+
+	commit := &git.Commit{
+		ID:            git.MustIDFromString(commitID),
+		CommitMessage: "test",
+	}
+	pushWorkflow := &actions_module.DetectedWorkflow{
+		EntryName:      "deploy.yml",
+		EntryDirectory: ".forgejo/workflows",
+		TriggerEvent:   &jobparser.Event{Name: "push"},
+		Content:        []byte("{ on: push, concurrency: { group: deploy, cancel-in-progress: false }, jobs: { j1: {} } }"),
+	}
+	pushInput := &NotifyInput{
+		Repo:    repo,
+		Doer:    doer,
+		Event:   webhook_module.HookEventPush,
+		Payload: &api.PushPayload{},
+	}
+	require.NoError(t, handleWorkflows(t.Context(), []*actions_module.DetectedWorkflow{pushWorkflow}, commit, pushInput, "refs/heads/main"))
+	run := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: repo.ID, Event: webhook_module.HookEventPush, CommitSHA: commitID})
+	assert.Equal(t, "deploy", run.ConcurrencyGroup)
+	assert.Equal(t, actions_model.StatusWaiting, run.Status)
+	return run
+}
+
+func testActionsNotifierPullRequestInDeployConcurrencyGroup(t *testing.T, repo *repo_model.Repository, pr *issues_model.PullRequest) {
+	t.Helper()
+
+	testActionsNotifierPullRequest(t, repo, pr, &actions_module.DetectedWorkflow{
+		NeedApproval: true,
+		Content:      []byte("{ on: pull_request, concurrency: { group: deploy, cancel-in-progress: true }, jobs: { j1: {} } }"),
+	}, webhook_module.HookEventPullRequestSync)
+}
+
+func TestActionsNotifier_ConcurrencyGroupOfRunThatNeedsApproval(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 10})
+	doer := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
+	pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{ID: 3})
+	require.True(t, pr.IsFromFork())
+
+	baseRun := testActionsNotifierPushInDeployConcurrencyGroup(t, repo, doer, "0000000000000000000000000000000000000000")
+
+	testActionsNotifierPullRequestInDeployConcurrencyGroup(t, repo, pr)
+	firstRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: repo.ID}, "need_approval = true")
+	assert.Equal(t, "deploy", firstRun.ConcurrencyGroup)
+	assert.Equal(t, actions_model.CancelInProgress, firstRun.ConcurrencyType)
+	assert.Equal(t, actions_model.StatusBlocked, firstRun.Status)
+
+	baseRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: baseRun.ID})
+	assert.Equal(t, actions_model.StatusWaiting, baseRun.Status, "a run that needs approval cancelled a run of the base repository")
+
+	testActionsNotifierPullRequestInDeployConcurrencyGroup(t, repo, pr)
+	secondRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: repo.ID}, "need_approval = true")
+	assert.NotEqual(t, firstRun.ID, secondRun.ID)
+
+	firstRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: firstRun.ID})
+	assert.Equal(t, actions_model.StatusCancelled, firstRun.Status, "a run that needs approval must supersede the earlier ones of its pull request")
+	baseRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: baseRun.ID})
+	assert.Equal(t, actions_model.StatusWaiting, baseRun.Status, "a run that needs approval cancelled a run of the base repository")
+
+	laterRun := testActionsNotifierPushInDeployConcurrencyGroup(t, repo, doer, "1111111111111111111111111111111111111111")
+	assert.Greater(t, laterRun.Index, secondRun.Index)
+
+	require.NoError(t, ApproveRun(t.Context(), secondRun, doer.ID))
+
+	secondRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: secondRun.ID})
+	assert.False(t, secondRun.NeedApproval)
+	assert.Equal(t, actions_model.StatusWaiting, secondRun.Status)
+	baseRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: baseRun.ID})
+	assert.Equal(t, actions_model.StatusCancelled, baseRun.Status, "an approved run must cancel the previous runs of its concurrency group")
+	laterRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: laterRun.ID})
+	assert.Equal(t, actions_model.StatusWaiting, laterRun.Status, "an approved run cancelled a run of its concurrency group created after it")
+}
+
+func TestActionsNotifier_ApproveCancelledRunThatNeedsApproval(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 10})
+	doer := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
+	pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{ID: 3})
+	require.True(t, pr.IsFromFork())
+
+	baseRun := testActionsNotifierPushInDeployConcurrencyGroup(t, repo, doer, "0000000000000000000000000000000000000000")
+
+	testActionsNotifierPullRequestInDeployConcurrencyGroup(t, repo, pr)
+	staleRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: repo.ID}, "need_approval = true")
+	assert.Equal(t, actions_model.CancelInProgress, staleRun.ConcurrencyType)
+	baseRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: baseRun.ID})
+	assert.Equal(t, actions_model.StatusWaiting, baseRun.Status, "a run that needs approval cancelled a run of the base repository")
+
+	require.NoError(t, pullRequestCancel(t.Context(), repo.ID, pr.ID))
+
+	run := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: staleRun.ID})
+	assert.False(t, run.NeedApproval)
+	assert.Equal(t, actions_model.StatusCancelled, run.Status)
+	baseRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: baseRun.ID})
+	assert.Equal(t, actions_model.StatusWaiting, baseRun.Status, "cancelling a run that needs approval cancelled a run of its concurrency group")
+
+	require.True(t, staleRun.NeedApproval)
+	require.NoError(t, ApproveRun(t.Context(), staleRun, doer.ID))
+
+	run = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: staleRun.ID})
+	assert.Zero(t, run.ApprovedBy, "a cancelled run was approved")
+	baseRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: baseRun.ID})
+	assert.Equal(t, actions_model.StatusWaiting, baseRun.Status, "approving a cancelled run cancelled a run of its concurrency group")
+}
