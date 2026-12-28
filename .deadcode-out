@@ -224,6 +224,7 @@ forgejo.org/modules/translation/localeiter
 	IterateMessagesContent
 
 forgejo.org/modules/util
+	IsEmptyReader
 	OptionalArg
 
 forgejo.org/modules/util/filebuffer
