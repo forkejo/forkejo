@@ -4,14 +4,20 @@
 package user
 
 import (
+	"path/filepath"
 	"testing"
 
 	"forgejo.org/models/db"
+	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
 	password_module "forgejo.org/modules/auth/password"
 	"forgejo.org/modules/optional"
+	repo_module "forgejo.org/modules/repository"
+	"forgejo.org/modules/setting"
 	"forgejo.org/modules/structs"
+	"forgejo.org/modules/test"
+	"forgejo.org/modules/util"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,4 +124,21 @@ func TestUpdateAuth(t *testing.T) {
 	require.ErrorIs(t, UpdateAuth(db.DefaultContext, user, &UpdateAuthOptions{
 		Password: optional.Some("aaaa"),
 	}), password_module.ErrMinLength)
+}
+
+func TestUpdateUserVisibilityUpdatesDaemonExport(t *testing.T) {
+	unittest.PrepareTestEnv(t)
+	defer test.MockVariableValue(&setting.Database.IterateBufferSize, 1)()
+
+	owner := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 12})
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 10, OwnerID: owner.ID}, "is_private = false")
+	require.NoError(t, repo_module.CheckDaemonExportOK(t.Context(), repo))
+
+	for _, visibility := range []structs.VisibleType{structs.VisibleTypeLimited, structs.VisibleTypePublic, structs.VisibleTypePrivate} {
+		require.NoError(t, UpdateUser(t.Context(), owner, &UpdateOptions{Visibility: optional.Some(visibility)}))
+
+		exported, err := util.IsExist(filepath.Join(repo.RepoPath(), "git-daemon-export-ok"))
+		require.NoError(t, err)
+		assert.Equal(t, visibility.IsPublic(), exported, visibility.String())
+	}
 }
