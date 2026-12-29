@@ -15,6 +15,7 @@ import (
 	"forgejo.org/modules/optional"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/structs"
+	"forgejo.org/modules/util"
 	"forgejo.org/services/mailer"
 )
 
@@ -39,6 +40,7 @@ type UpdateOptions struct {
 	IsAdmin                      optional.Option[bool]
 	EmailNotificationsPreference optional.Option[string]
 	SetLastLogin                 bool
+	FromSync                     bool // the sync of an authentication source doesn't activate accounts that an administrator deactivated
 	RepoAdminChangeTeamAccess    optional.Option[bool]
 	EnableRepoUnitHints          optional.Option[bool]
 	KeepPronounsPrivate          optional.Option[bool]
@@ -105,6 +107,13 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 	}
 	wasActive := u.IsActive
 	if has, value := opts.IsActive.Get(); has {
+		if opts.FromSync && value && !u.IsActive {
+			deactivated, err := user_model.GetUserSetting(ctx, u.ID, user_model.SettingsKeyAccountDeactivated)
+			if err != nil {
+				return err
+			}
+			value = deactivated != user_model.SettingAccountDeactivated
+		}
 		u.IsActive = value
 		cols = append(cols, "is_active")
 	}
@@ -157,7 +166,8 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 		if u.IsActive {
 			return user_model.DeleteUserSetting(ctx, u.ID, user_model.SettingsKeyAccountDeactivated)
 		}
-		return user_model.SetUserSetting(ctx, u.ID, user_model.SettingsKeyAccountDeactivated, user_model.SettingAccountDeactivated)
+		deactivated := util.Iif(opts.FromSync, user_model.SettingAccountDeactivatedSync, user_model.SettingAccountDeactivated)
+		return user_model.SetUserSetting(ctx, u.ID, user_model.SettingsKeyAccountDeactivated, deactivated)
 	})
 }
 

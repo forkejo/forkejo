@@ -13,6 +13,7 @@ const (
 	// SettingsKeyAccountDeactivated is set while an account is deactivated, unlike for a registration that waits for its confirmation
 	SettingsKeyAccountDeactivated = "account.deactivated"
 	SettingAccountDeactivated     = "true"
+	SettingAccountDeactivatedSync = "sync" // by the sync of an authentication source, which can activate it again
 	// UserActivityPubPrivPem is user's private key
 	UserActivityPubPrivPem = "activitypub.priv_pem"
 	// UserActivityPubPubPem is user's public key
