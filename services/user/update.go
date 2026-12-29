@@ -10,13 +10,19 @@ import (
 	"forgejo.org/models"
 	auth_model "forgejo.org/models/auth"
 	"forgejo.org/models/db"
+	repo_model "forgejo.org/models/repo"
 	user_model "forgejo.org/models/user"
 	password_module "forgejo.org/modules/auth/password"
+	issue_indexer "forgejo.org/modules/indexer/issues"
+	"forgejo.org/modules/log"
 	"forgejo.org/modules/optional"
+	repo_module "forgejo.org/modules/repository"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/structs"
 	"forgejo.org/modules/util"
 	"forgejo.org/services/mailer"
+
+	"xorm.io/builder"
 )
 
 type UpdateOptions struct {
@@ -128,10 +134,12 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 		u.IsAdmin = value
 		cols = append(cols, "is_admin")
 	}
+	publicChanged := false
 	if has, value := opts.Visibility.Get(); has {
 		if !u.IsOrganization() && !setting.Service.AllowedUserVisibilityModesSlice.IsAllowedVisibility(value) {
 			return fmt.Errorf("visibility mode not allowed: %s", value.String())
 		}
+		publicChanged = u.Visibility.IsPublic() != value.IsPublic()
 		u.Visibility = value
 		cols = append(cols, "visibility")
 	}
@@ -156,7 +164,7 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 		cols = append(cols, "last_login_unix")
 	}
 
-	return db.WithTx(ctx, func(ctx context.Context) error {
+	if err := db.WithTx(ctx, func(ctx context.Context) error {
 		if err := user_model.UpdateUserCols(ctx, u, cols...); err != nil {
 			return err
 		}
@@ -168,6 +176,31 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 		}
 		deactivated := util.Iif(opts.FromSync, user_model.SettingAccountDeactivatedSync, user_model.SettingAccountDeactivated)
 		return user_model.SetUserSetting(ctx, u.ID, user_model.SettingsKeyAccountDeactivated, deactivated)
+	}); err != nil {
+		return err
+	}
+
+	if publicChanged {
+		// a canceled request must not leave repositories out
+		return updateRepositoriesForVisibility(context.WithoutCancel(ctx), u)
+	}
+	return nil
+}
+
+// updateRepositoriesForVisibility updates the issue index and git-daemon-export-ok, which store whether a repository is public
+func updateRepositoriesForVisibility(ctx context.Context, owner *user_model.User) error {
+	return db.Iterate(ctx, builder.Eq{"owner_id": owner.ID, "is_private": false}, func(ctx context.Context, repo *repo_model.Repository) error {
+		issue_indexer.UpdateRepoIndexer(ctx, repo.ID)
+
+		exist, err := util.IsExist(repo.RepoPath())
+		if err == nil && exist {
+			repo.Owner = owner
+			err = repo_module.CheckDaemonExportOK(ctx, repo)
+		}
+		if err != nil {
+			log.Error("CheckDaemonExportOK[%s]: %v", repo.FullName(), err)
+		}
+		return nil
 	})
 }
 
