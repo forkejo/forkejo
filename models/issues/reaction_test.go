@@ -65,6 +65,16 @@ func TestIssueAddDuplicateReaction(t *testing.T) {
 	assert.Equal(t, existingR.ID, reaction.ID)
 }
 
+func TestIssueAddReactionActionsUser(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	addReaction(t, 1, 1, 0, "heart")
+	addReaction(t, user_model.ActionsUserID, 1, 0, "heart")
+
+	unittest.AssertExistsAndLoadBean(t, &issues_model.Reaction{Type: "heart", UserID: 1, IssueID: 1})
+	unittest.AssertExistsAndLoadBean(t, &issues_model.Reaction{Type: "heart", UserID: user_model.ActionsUserID, IssueID: 1})
+}
+
 func TestIssueDeleteReaction(t *testing.T) {
 	require.NoError(t, unittest.PrepareTestDatabase())
 
