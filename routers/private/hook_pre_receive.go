@@ -21,6 +21,7 @@ import (
 	"forgejo.org/models/unit"
 	user_model "forgejo.org/models/user"
 	"forgejo.org/modules/git"
+	"forgejo.org/modules/git/pushoptions"
 	"forgejo.org/modules/log"
 	"forgejo.org/modules/private"
 	"forgejo.org/modules/setting"
@@ -153,8 +154,18 @@ func (ctx *preReceiveContext) canChangeSettings() error {
 func (ctx *preReceiveContext) validatePushOptions() error {
 	opts := web.GetForm(ctx).(*private.HookOptions)
 
-	if opts.GetGitPushOptions().ChangeRepoSettings() {
-		return ctx.canChangeSettings()
+	if !opts.GetGitPushOptions().ChangeRepoSettings() {
+		return nil
+	}
+
+	if err := ctx.canChangeSettings(); err != nil {
+		return err
+	}
+
+	// when ForcePrivate enabled, you could change public repo to private, but only admin users can change private to public
+	makePublic := ctx.Repo.Repository.IsPrivate && !opts.GetGitPushOptions().GetBool(pushoptions.RepoPrivate, true)
+	if makePublic && setting.Repository.ForcePrivate && !ctx.user.IsAdmin {
+		return errors.New("cannot change private repository to public")
 	}
 
 	return nil
