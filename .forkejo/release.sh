@@ -24,14 +24,6 @@ fail() {
 	exit 1
 }
 
-sha256() {
-	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum "$@"
-	else
-		shasum -a 256 "$@"
-	fi
-}
-
 # Reads gpg's status lines. One signature has to be good and made with a key that belongs to the release key.
 good_signature() {
 	awk -v key="$key" '
@@ -48,7 +40,7 @@ built_from_tag() {
 }
 
 [ $# -ge 2 ] && [ $# -le 3 ] || usage
-for tool in curl git gpg jq unzip; do
+for tool in curl git gpg jq sha256sum unzip; do
 	command -v "$tool" >/dev/null 2>&1 || fail "$tool is not installed"
 done
 
@@ -90,7 +82,7 @@ cut -d' ' -f3 "$files/SHA256SUMS" | diff "$work/files" - || fail "$own/SHA256SUM
 while read -r file; do
 	cp "$own/$file" "$files/"
 done < "$work/files"
-(cd "$files" && sha256 --check --strict SHA256SUMS) || fail "the files in $own don't match their checksums"
+(cd "$files" && sha256sum --check --strict SHA256SUMS) || fail "the files in $own don't match their checksums"
 built_from_tag "$files/buildinfo.txt" || fail "$own was not built from $tag at $commit"
 
 runs=$(curl -fsS "$rebuilds/runs?limit=30" | jq -r --arg tag "$tag" '

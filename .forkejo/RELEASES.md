@@ -6,7 +6,7 @@ A release is named after the upstream release it is based on, followed by a coun
 
 The update checker reads the newest version of each supported release line from the TXT record of `release.forkejo.org`, separated by commas, for example `forgejo_versions=17.0.4-2`. Change the record after publishing a release.
 
-**Releases up to v17.0.4-2 still ask Forgejo's feed.** Their admin dashboard recommends installing Forgejo v17.0.4, which would remove the fork's fixes. Don't follow that notice. Set `DOMAIN_ENDPOINT = release.forkejo.org` in the `[cron.update_checker]` section of `app.ini`, restart, and run the update checker once in the site administration under "Cron tasks".
+**Releases up to v17.0.4-2 still ask Forgejo's feed.** Their admin dashboard recommends installing the newest Forgejo release, which would remove the fork's fixes. Don't follow that notice. Set `DOMAIN_ENDPOINT = release.forkejo.org` in the `[cron.update_checker]` section of `app.ini`, restart, and run the update checker once in the site administration under "Cron tasks".
 
 ## Reproducible builds
 
@@ -41,7 +41,7 @@ A release is signed and published only when these builds produce identical `SHA2
 1. The release manager's own build.
 2. One machine each at Hetzner and Vultr, rented for the job and started by [forkejo-builds/rebuild](https://forkejo.org/forkejo-builds/rebuild). That account owns nothing else, so neither the machines nor the service that rents them can change the fork or its releases.
 
-`.forkejo/release.sh` compares these builds. The release notes link to the runs at Hetzner and Vultr.
+`.forkejo/release.sh <tag> <own build>` compares these builds and signs `SHA256SUMS` only if they match. The release notes link to the runs at Hetzner and Vultr.
 
 GitHub Actions is an independent check on top. On the [GitHub mirror](https://github.com/forkejo/forkejo), it rebuilds every release tag on amd64 and arm64 runners, attests the files it built, and compares them with the signed release after it is published. [Its runs](https://github.com/forkejo/forkejo/actions/workflows/reproduce.yml) are public and fail if the files differ. Releases don't wait for GitHub, so it can't hold up a security update.
 
@@ -60,4 +60,4 @@ gh attestation verify forgejo-17.0.4-2-linux-amd64.xz --repo forkejo/forkejo
 
 - Release tags and `SHA256SUMS` are signed with the release key `E373 BB05 98A0 1DB2 68E6  922E 65C1 1E53 1BDD 74DF` (`Forkejo Releases <releases@forkejo.org>`), in [KEYS](KEYS) and on keys.openpgp.org.
 - The release key is separate from personal commit keys. Its primary key is kept offline in two encrypted backups, and releases are signed with a subkey.
-- Signing happens on the release manager's computer, never in CI. `.forkejo/release.sh <tag> <own build>` signs `SHA256SUMS` only if the release manager's own build, Hetzner and Vultr match.
+- Signing happens on the release manager's computer, never in CI.
