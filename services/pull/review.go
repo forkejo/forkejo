@@ -395,7 +395,7 @@ func SubmitReview(ctx context.Context, doer *user_model.User, gitRepo *git.Repos
 	if reviewType != issues_model.ReviewTypeApprove && reviewType != issues_model.ReviewTypeReject {
 		stale = false
 	} else {
-		// The target branch must not change until the review is stored.
+		// The target branch and the head must not change until the review is stored.
 		unlock = sync.OnceFunc(pullWorkingPool.Lock(fmt.Sprint(pr.ID)))
 		defer unlock()
 

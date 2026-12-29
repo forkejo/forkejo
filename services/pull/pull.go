@@ -95,7 +95,7 @@ func NewPullRequest(ctx context.Context, repo *repo_model.Repository, issue *iss
 		issue.PullRequest = pr
 
 		if pr.Flow == issues_model.PullRequestFlowGithub {
-			err = PushToBaseRepo(ctx, pr)
+			err = PushToBaseRepo(ctx, pr, nil)
 		} else {
 			err = UpdateRef(ctx, pr)
 		}
@@ -352,7 +352,7 @@ func TestPullRequest(ctx context.Context, doer *user_model.User, repoID, olderTh
 	for _, pr := range prs {
 		log.Trace("Updating PR[id=%d,index=%d]: composing new test task", pr.ID, pr.Index)
 		if pr.Flow == issues_model.PullRequestFlowGithub {
-			if err := PushToBaseRepo(ctx, pr); err != nil {
+			if err := PushToBaseRepo(ctx, pr, doer); err != nil {
 				log.Error("PushToBaseRepo: %v", err)
 				continue
 			}
@@ -377,10 +377,6 @@ func TestPullRequest(ctx context.Context, doer *user_model.User, repoID, olderTh
 		}
 		if err == nil {
 			for _, pr := range prs {
-				if err := ValidatePullRequest(ctx, pr, newCommitID, oldCommitID, doer); err != nil {
-					log.Error("ValidatePullRequest: %v", err)
-				}
-
 				pr.HeadCommitID = newCommitID
 				notify_service.PullRequestSynchronized(ctx, doer, pr)
 			}
@@ -459,9 +455,12 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 
 // PushToBaseRepo pushes commits from branches of head repository to
 // corresponding branches of base repository.
+// It updates the reviews first, because the new head can be merged as soon as the reference points to it. The doer is nil
+// for new pull requests, which don't have reviews yet.
 // FIXME: Only push branches that are actually updates?
-func PushToBaseRepo(ctx context.Context, pr *issues_model.PullRequest) (err error) {
+func PushToBaseRepo(ctx context.Context, pr *issues_model.PullRequest, doer *user_model.User) error {
 	log.Trace("PushToBaseRepo[%d]: pushing commits to base repo '%s'", pr.BaseRepoID, pr.GetGitRefName())
+	defer pullWorkingPool.Lock(fmt.Sprint(pr.ID))()
 
 	if err := pr.LoadHeadRepo(ctx); err != nil {
 		log.Error("Unable to load head repository for PR[%d] Error: %v", pr.ID, err)
@@ -475,28 +474,31 @@ func PushToBaseRepo(ctx context.Context, pr *issues_model.PullRequest) (err erro
 	}
 	baseRepoPath := pr.BaseRepo.RepoPath()
 
-	if err := pr.LoadIssue(ctx); err != nil {
-		log.Error("Unable to load issue for PR[%d] Error: %v", pr.ID, err)
-		return err
-	}
-	if err := pr.Issue.LoadPoster(ctx); err != nil {
-		log.Error("Unable to load issue poster for PR[%d] Error: %v", pr.ID, err)
-		return err
-	}
-	if pr.Issue.Poster == nil {
-		// PR poster is (ghost); no permission to keep updating its contents in the base repo.
-		log.Debug("PR[%d] is not updating its contents in the base repository because the poster is nil", pr.ID)
-		return nil
-	}
+	// Within one repository, nothing is copied that the author can't read
+	if !pr.IsSameRepo() {
+		if err := pr.LoadIssue(ctx); err != nil {
+			log.Error("Unable to load issue for PR[%d] Error: %v", pr.ID, err)
+			return err
+		}
+		if err := pr.Issue.LoadPoster(ctx); err != nil {
+			log.Error("Unable to load issue poster for PR[%d] Error: %v", pr.ID, err)
+			return err
+		}
+		if pr.Issue.Poster == nil {
+			// PR poster is (ghost); no permission to keep updating its contents in the base repo.
+			log.Debug("PR[%d] is not updating its contents in the base repository because the poster is nil", pr.ID)
+			return nil
+		}
 
-	// Before we push the contents of the head repository into the base repository, ensure that the owner of the PR
-	// still has visibility into the head repository.
-	if perm, err := access_model.GetUserRepoPermission(ctx, pr.HeadRepo, pr.Issue.Poster); err != nil {
-		log.Error("Unable to load permissions for PR author to head repository for PR[%d] Error: %v", pr.ID, err)
-		return err
-	} else if !perm.CanRead(unit.TypeCode) {
-		log.Debug("PR[%d] is not updating its contents in the base repository because the poster does not have code read access to the head repository", pr.ID)
-		return nil
+		// Before we push the contents of the head repository into the base repository, ensure that the owner of the PR
+		// still has visibility into the head repository.
+		if perm, err := access_model.GetUserRepoPermission(ctx, pr.HeadRepo, pr.Issue.Poster); err != nil {
+			log.Error("Unable to load permissions for PR author to head repository for PR[%d] Error: %v", pr.ID, err)
+			return err
+		} else if !perm.CanRead(unit.TypeCode) {
+			log.Debug("PR[%d] is not updating its contents in the base repository because the poster does not have code read access to the head repository", pr.ID)
+			return nil
+		}
 	}
 
 	baseRepo, err := git.OpenRepository(ctx, baseRepoPath)
@@ -508,6 +510,24 @@ func PushToBaseRepo(ctx context.Context, pr *issues_model.PullRequest) (err erro
 	fetchedCommitID, err := baseRepo.Fetch("file://"+headRepoPath, git.BranchPrefix+pr.HeadBranch)
 	if err != nil {
 		return err
+	}
+
+	if doer != nil {
+		oldCommitID, err := baseRepo.GetRefCommitID(pr.GetGitRefName())
+		if err != nil && !git.IsErrNotExist(err) {
+			return err
+		}
+		latest, err := issues_model.GetPullRequestByID(ctx, pr.ID)
+		if err != nil {
+			return err
+		}
+		if oldCommitID == fetchedCommitID || latest.HasMerged {
+			return nil
+		}
+		pr.BaseBranch = latest.BaseBranch // can have changed while waiting for the lock
+		if err := ValidatePullRequest(ctx, pr, fetchedCommitID, oldCommitID, doer); err != nil {
+			return err
+		}
 	}
 
 	return baseRepo.SetReference(pr.GetGitRefName(), fetchedCommitID)

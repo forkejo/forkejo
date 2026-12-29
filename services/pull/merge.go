@@ -247,6 +247,17 @@ func Merge(ctx context.Context, pr *issues_model.PullRequest, doer *user_model.U
 		return models.ErrInvalidMergeStyle{ID: pr.BaseRepo.ID, Style: mergeStyle}
 	}
 
+	// Reviews apply to the head reference of the pull request, the head branch can be ahead of it.
+	headCommitID, err := git.GetFullCommitID(ctx, pr.BaseRepo.RepoPath(), pr.GetGitRefName())
+	if err != nil {
+		return err
+	}
+	if expectedHeadCommitID == "" {
+		expectedHeadCommitID = headCommitID
+	} else if expectedHeadCommitID != headCommitID {
+		return models.ErrSHADoesNotMatch{GivenSHA: expectedHeadCommitID, CurrentSHA: headCommitID}
+	}
+
 	defer func() {
 		AddTestPullRequestTask(ctx, doer, pr.BaseRepo.ID, pr.BaseBranch, false, "", "", 0)
 	}()
