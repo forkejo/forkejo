@@ -4,6 +4,7 @@
 package user
 
 import (
+	"fmt"
 	"testing"
 
 	"forgejo.org/models/db"
@@ -130,4 +131,31 @@ func TestUpdateAuthByAdmin(t *testing.T) {
 	testUpdateAuth(t, func(user *user_model.User, options *UpdateAuthOptions) error {
 		return AdminUpdateAuth(db.DefaultContext, user, options)
 	})
+}
+
+func TestUpdateUserFromSync(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 28})
+	for i, step := range []struct {
+		fromSync, active, expected bool
+	}{
+		{fromSync: true, active: false, expected: false},
+		{fromSync: true, active: true, expected: true},
+		{fromSync: false, active: false, expected: false},
+		{fromSync: true, active: false, expected: false},
+		{fromSync: true, active: true, expected: false},
+		{fromSync: false, active: true, expected: true},
+	} {
+		fullName := fmt.Sprintf("Update %d", i)
+		require.NoError(t, UpdateUser(t.Context(), user, &UpdateOptions{
+			FullName: optional.Some(fullName),
+			IsActive: optional.Some(step.active),
+			FromSync: step.fromSync,
+		}))
+
+		user = unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 28})
+		assert.Equal(t, step.expected, user.IsActive, fullName)
+		assert.Equal(t, fullName, user.FullName)
+	}
 }
