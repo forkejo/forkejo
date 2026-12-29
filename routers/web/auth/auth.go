@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -204,6 +205,12 @@ func SignIn(ctx *context.Context) {
 	ctx.HTML(http.StatusOK, tplSignIn)
 }
 
+// logFailedSignIn escapes the name, so that a line break in it can't forge or hide a log entry
+func logFailedSignIn(ctx *context.Context, userName string, err error) {
+	quoted := strconv.Quote(strings.TrimSpace(userName))
+	log.Warn("Failed authentication attempt for %s from %s: %v", quoted[1:len(quoted)-1], ctx.RemoteAddr(), err)
+}
+
 // SignInPost response for sign in request
 func SignInPost(ctx *context.Context) {
 	ctx.Data["Title"] = ctx.Tr("sign_in")
@@ -246,13 +253,13 @@ func SignInPost(ctx *context.Context) {
 	u, source, err := auth_method.UserSignIn(ctx, form.UserName, form.Password)
 	if err != nil {
 		if errors.Is(err, util.ErrNotExist) || errors.Is(err, util.ErrInvalidArgument) {
-			log.Warn("Failed authentication attempt for %s from %s: %v", form.UserName, ctx.RemoteAddr(), err)
+			logFailedSignIn(ctx, form.UserName, err)
 			ctx.RenderWithErr(ctx.Tr("form.username_password_incorrect"), tplSignIn, &form)
 		} else if user_model.IsErrEmailAlreadyUsed(err) {
-			log.Warn("Failed authentication attempt for %s from %s: %v", form.UserName, ctx.RemoteAddr(), err)
+			logFailedSignIn(ctx, form.UserName, err)
 			ctx.RenderWithErr(ctx.Tr("form.email_been_used"), tplSignIn, &form)
 		} else if user_model.IsErrUserProhibitLogin(err) {
-			log.Warn("Failed authentication attempt for %s from %s: %v", form.UserName, ctx.RemoteAddr(), err)
+			logFailedSignIn(ctx, form.UserName, err)
 			ctx.Data["Title"] = ctx.Tr("auth.prohibit_login")
 			ctx.HTML(http.StatusOK, "user/auth/prohibit_login")
 		} else {
