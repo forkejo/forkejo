@@ -39,6 +39,10 @@ func handleSignIn(resp http.ResponseWriter, req *http.Request, sess auth.Session
 	_ = sess.Delete("twofaRemember")
 	_ = sess.Delete("webauthnAssertion")
 	_ = sess.Delete("linkAccount")
+	err = sess.Set("passwordSalt", user.Salt)
+	if err != nil {
+		log.Error(fmt.Sprintf("Error setting password salt of session: %v", err))
+	}
 	err = sess.Set("uid", user.ID)
 	if err != nil {
 		log.Error(fmt.Sprintf("Error setting session: %v", err))

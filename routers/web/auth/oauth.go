@@ -1404,6 +1404,7 @@ func handleOAuth2SignIn(ctx *context.Context, source *auth.Source, u *user_model
 			map[string]any{
 				"uid":               u.ID,
 				"sessionGeneration": u.SessionGeneration,
+				"passwordSalt":      u.Salt,
 			}); err != nil {
 			ctx.ServerError("updateSession", err)
 			return

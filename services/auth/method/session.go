@@ -57,6 +57,12 @@ func (s *Session) Verify(req *http.Request, w http.ResponseWriter, sess auth.Ses
 		return &auth.AuthenticationNotAttempted{InteractiveReauthenticationPossible: true}
 	}
 
+	// The salt changes with the password, which ends all sessions from before
+	if salt, _ := sess.Get("passwordSalt").(string); salt != user.Salt {
+		log.Trace("Session Authorization: Password changed since the sign-in of user %-v", user)
+		return &auth.AuthenticationNotAttempted{InteractiveReauthenticationPossible: true}
+	}
+
 	log.Trace("Session Authorization: Logged in user %-v", user)
 	return &auth.AuthenticationSuccess{Result: &sessionAuthenticationResult{user: user}}
 }

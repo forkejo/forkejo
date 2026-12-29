@@ -44,6 +44,7 @@ func TestSessionVerifyAndRevoke(t *testing.T) {
 	sess := mapSessionStore{
 		"uid":               user.ID,
 		"sessionGeneration": user.SessionGeneration,
+		"passwordSalt":      user.Salt,
 	}
 
 	output := sessAuth.Verify(req, resp, sess)
