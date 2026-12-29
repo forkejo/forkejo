@@ -2024,6 +2024,7 @@ func ViewIssue(ctx *context.Context) {
 		}
 
 		isPullBranchDeletable := canDelete &&
+			pull.Flow == issues_model.PullRequestFlowGithub &&
 			pull.HeadRepo != nil &&
 			git.IsBranchExist(ctx, pull.HeadRepo.RepoPath(), pull.HeadBranch) &&
 			(!pull.HasMerged || ctx.Data["HeadBranchCommitID"] == ctx.Data["PullHeadCommitID"])

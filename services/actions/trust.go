@@ -40,6 +40,11 @@ func loadPullRequestAttributes(ctx context.Context, pr *issues_model.PullRequest
 	return pr.Issue.LoadRepo(ctx)
 }
 
+// hasPlaceholderPoster returns whether the poster of a migrated issue only stands for its author, who has no account here.
+func hasPlaceholderPoster(issue *issues_model.Issue) bool {
+	return issue.OriginalAuthor != "" || issue.OriginalAuthorID != 0
+}
+
 func mustGetIssuePoster(ctx context.Context, issue *issues_model.Issue) (*user_model.User, error) {
 	if issue.Poster != nil {
 		return issue.Poster, nil
@@ -107,6 +112,9 @@ func UpdateTrustedWithPullRequest(ctx context.Context, doerID int64, pr *issues_
 
 	switch trusted {
 	case UserAlwaysTrusted:
+		if hasPlaceholderPoster(pr.Issue) { // it stands for other authors too
+			return pullRequestApprove(ctx, doerID, pr.Issue.RepoID, pr.ID)
+		}
 		poster, err := mustGetIssuePoster(ctx, pr.Issue)
 		if err != nil {
 			return err
@@ -160,6 +168,9 @@ func (t UserTrust) IsTrusted() bool {
 func GetPullRequestPosterIsTrustedWithActions(ctx context.Context, pr *issues_model.PullRequest) (UserTrust, error) {
 	if err := loadPullRequestAttributes(ctx, pr); err != nil {
 		return "", err
+	}
+	if pr.IsForkPullRequest() && hasPlaceholderPoster(pr.Issue) {
+		return UserIsNotTrustedWithActions, nil
 	}
 	poster, err := mustGetIssuePoster(ctx, pr.Issue)
 	if err != nil {

@@ -680,6 +680,11 @@ func (g *GiteaDownloader) GetPullRequests(page, perPage int) ([]*base.PullReques
 			updatedAt = *pr.Updated
 		}
 
+		flow := pr.Flow
+		if pr.Head != nil && pr.Head.Name == "" { // Gitea doesn't return the flow, but the label of AGit heads is empty
+			flow = int64(pullRequestFlow(true))
+		}
+
 		closedAt := pr.Closed
 		if pr.Merged != nil && closedAt == nil {
 			closedAt = pr.Merged
@@ -704,7 +709,7 @@ func (g *GiteaDownloader) GetPullRequests(page, perPage int) ([]*base.PullReques
 			MergedTime:     pr.Merged,
 			MergeCommitSHA: mergeCommitSHA,
 			IsLocked:       pr.IsLocked,
-			Flow:           pr.Flow,
+			Flow:           flow,
 			Head: base.PullRequestBranch{
 				Ref:       headRef,
 				SHA:       headSHA,
