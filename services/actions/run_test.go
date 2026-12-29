@@ -108,7 +108,7 @@ func TestActions_CancelOrApproveRun(t *testing.T) {
 
 		run = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: job.RunID})
 		assert.Equal(t, actions_model.StatusCancelled.String(), run.Status.String())
-		assert.False(t, run.NeedApproval)
+		assert.False(t, run.IsAwaitingApproval())
 		job = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{ID: jobID})
 		assert.Equal(t, actions_model.StatusCancelled, job.Status)
 	})

@@ -102,12 +102,6 @@ func killRun(ctx context.Context, run *actions_model.ActionRun, newStatus action
 			}
 		}
 
-		if run.NeedApproval {
-			if err := actions_model.UpdateRunApprovalByID(ctx, run.ID, actions_model.DoesNotNeedApproval, 0); err != nil {
-				return err
-			}
-		}
-
 		if err = RefreshAndPropagateRunStatus(ctx, run.ID); err != nil {
 			return fmt.Errorf("could not refresh and propagate the status of run %d: %w", run.ID, err)
 		}
@@ -128,7 +122,7 @@ func ApproveRun(ctx context.Context, run *actions_model.ActionRun, doerID int64)
 		if err != nil {
 			return fmt.Errorf("could not load run %d: %w", run.ID, err)
 		}
-		if !dbRun.NeedApproval {
+		if !dbRun.IsAwaitingApproval() {
 			return nil
 		}
 		if dbRun.ConcurrencyType == actions_model.CancelInProgress {

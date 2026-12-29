@@ -492,7 +492,7 @@ func TestActionsNotifier_ConcurrencyGroupOfRunThatNeedsApproval(t *testing.T) {
 	assert.Equal(t, actions_model.StatusWaiting, baseRun.Status, "a run that needs approval cancelled a run of the base repository")
 
 	testActionsNotifierPullRequestInDeployConcurrencyGroup(t, repo, pr)
-	secondRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: repo.ID}, "need_approval = true")
+	secondRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: repo.ID, Status: actions_model.StatusBlocked}, "need_approval = true")
 	assert.NotEqual(t, firstRun.ID, secondRun.ID)
 
 	firstRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: firstRun.ID})
@@ -533,7 +533,7 @@ func TestActionsNotifier_ApproveCancelledRunThatNeedsApproval(t *testing.T) {
 	require.NoError(t, pullRequestCancel(t.Context(), repo.ID, pr.ID))
 
 	run := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: staleRun.ID})
-	assert.False(t, run.NeedApproval)
+	assert.False(t, run.IsAwaitingApproval())
 	assert.Equal(t, actions_model.StatusCancelled, run.Status)
 	baseRun = unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: baseRun.ID})
 	assert.Equal(t, actions_model.StatusWaiting, baseRun.Status, "cancelling a run that needs approval cancelled a run of its concurrency group")

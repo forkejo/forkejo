@@ -285,7 +285,7 @@ func actionsTrustTestModifyTitlePullRequest(t *testing.T, token string, pullRequ
 	req := NewRequestWithJSON(t, "PATCH", prAPILink, map[string]string{"title": "modified title"}).AddTokenAuth(token)
 	MakeRequest(t, req, http.StatusCreated)
 
-	actionRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: pullRequest.BaseRepoID, CommitSHA: sha}, "need_approval = true")
+	actionRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: pullRequest.BaseRepoID, CommitSHA: sha, Status: actions_model.StatusBlocked}, "need_approval = true")
 	assert.True(t, actionRun.NeedApproval)
 	actionRunJob := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{RunID: actionRun.ID, RepoID: pullRequest.BaseRepoID})
 	assert.Equal(t, actions_model.StatusBlocked, actionRunJob.Status)
@@ -593,7 +593,7 @@ func TestActionsPullRequestTrustCancelOnClose(t *testing.T) {
 
 		{
 			actionRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: baseRepo.ID, CommitSHA: addFileToForkedResp.Commit.SHA})
-			assert.False(t, actionRun.NeedApproval)
+			assert.False(t, actionRun.IsAwaitingApproval())
 			assert.Equal(t, actions_model.StatusCancelled, actionRun.Status)
 			actionRunJob := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{RunID: actionRun.ID, RepoID: baseRepo.ID})
 			assert.Equal(t, actions_model.StatusCancelled, actionRunJob.Status)
@@ -630,7 +630,7 @@ func TestActionsPullRequestTrustPushCancel(t *testing.T) {
 		// - the newest one is Blocked and pending approval
 		{
 			actionRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: baseRepo.ID, CommitSHA: addFileToForkedResp.Commit.SHA})
-			assert.False(t, actionRun.NeedApproval)
+			assert.False(t, actionRun.IsAwaitingApproval())
 			assert.Equal(t, actions_model.StatusCancelled, actionRun.Status)
 			actionRunJob := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{RunID: actionRun.ID, RepoID: baseRepo.ID})
 			assert.Equal(t, actions_model.StatusCancelled, actionRunJob.Status)
@@ -648,13 +648,13 @@ func TestActionsPullRequestTrustPushCancel(t *testing.T) {
 		// there are two commits, both are Cancelled and not pending approval
 		{
 			actionRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: baseRepo.ID, CommitSHA: addFileToForkedResp.Commit.SHA})
-			assert.False(t, actionRun.NeedApproval)
+			assert.False(t, actionRun.IsAwaitingApproval())
 			assert.Equal(t, actions_model.StatusCancelled, actionRun.Status)
 			actionRunJob := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{RunID: actionRun.ID, RepoID: baseRepo.ID})
 			assert.Equal(t, actions_model.StatusCancelled, actionRunJob.Status)
 
 			otherActionRun := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{RepoID: baseRepo.ID, CommitSHA: otherFileInForkResp.Commit.SHA})
-			assert.False(t, otherActionRun.NeedApproval)
+			assert.False(t, otherActionRun.IsAwaitingApproval())
 			assert.Equal(t, actions_model.StatusCancelled, otherActionRun.Status)
 			otherActionRunJob := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{RunID: otherActionRun.ID, RepoID: baseRepo.ID})
 			assert.Equal(t, actions_model.StatusCancelled, otherActionRunJob.Status)

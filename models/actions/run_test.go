@@ -297,6 +297,15 @@ func TestActionRun_NeedApproval(t *testing.T) {
 		NeedApproval:        true,
 	}
 	require.NoError(t, InsertRunWithoutNotification(t.Context(), runNotInTheSamePullRequest, nil))
+	runCancelledBeforeApproval := &ActionRun{
+		RepoID:              repoID,
+		PullRequestID:       pullRequestID,
+		PullRequestPosterID: pullRequestPosterID,
+		Status:              StatusCancelled,
+		NeedApproval:        true,
+	}
+	require.NoError(t, InsertRunWithoutNotification(t.Context(), runCancelledBeforeApproval, nil))
+	assert.False(t, runCancelledBeforeApproval.IsAwaitingApproval())
 
 	t.Run("HasRunThatNeedApproval is false", func(t *testing.T) {
 		has, err := HasRunThatNeedApproval(t.Context(), repoID, pullRequestID)
