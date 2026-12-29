@@ -54,3 +54,19 @@ func TestConvertMirrorToNormalRepo(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, repo.IsMirror)
 }
+
+func TestConvertMirrorToNormalRepoKeepsChanges(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+	repo.IsMirror = true
+	require.NoError(t, repo_model.UpdateRepositoryCols(t.Context(), repo, "is_mirror"))
+	require.NoError(t, db.Insert(t.Context(), &repo_model.Mirror{RepoID: repo.ID}))
+	require.NoError(t, repo_model.UpdateRepositoryCols(t.Context(), &repo_model.Repository{ID: repo.ID, IsPrivate: true}, "is_private"))
+
+	require.NoError(t, ConvertMirrorToNormalRepo(t.Context(), repo))
+
+	converted := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: repo.ID})
+	assert.True(t, converted.IsPrivate)
+	assert.False(t, converted.IsMirror)
+	unittest.AssertNotExistsBean(t, &repo_model.Mirror{RepoID: repo.ID})
+}
