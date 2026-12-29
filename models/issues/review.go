@@ -313,6 +313,58 @@ func IsOfficialReviewerTeam(ctx context.Context, issue *Issue, team *organizatio
 	return slices.Contains(pb.ApprovalsWhitelistTeamIDs, team.ID), nil
 }
 
+// RecalculateReviewsOfficial determines again which reviews and review requests are official. It must be called whenever
+// the target branch changes, because that depends on its protection rule.
+func RecalculateReviewsOfficial(ctx context.Context, issue *Issue) error {
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		reviews, err := FindReviews(ctx, FindReviewOptions{
+			ListOptions: db.ListOptionsAll,
+			Types:       []ReviewType{ReviewTypeApprove, ReviewTypeReject, ReviewTypeRequest},
+			IssueID:     issue.ID,
+		})
+		if err != nil {
+			return err
+		}
+
+		latestIDs := make(map[int64]int64, len(reviews))
+		for _, review := range reviews {
+			if review.OriginalAuthorID == 0 {
+				latestIDs[review.ReviewerID] = max(latestIDs[review.ReviewerID], review.ID)
+			}
+		}
+
+		for _, review := range reviews {
+			if err := review.LoadReviewer(ctx); err != nil {
+				return err
+			}
+			if err := review.LoadReviewerTeam(ctx); err != nil && !organization.IsErrTeamNotExist(err) {
+				return err
+			}
+
+			var official bool
+			switch {
+			case review.ReviewerTeam != nil:
+				official, err = IsOfficialReviewerTeam(ctx, issue, review.ReviewerTeam)
+			case review.OriginalAuthorID != 0 || review.Reviewer == nil || review.Reviewer.IsGhost():
+				// Nobody can replace the rejection of a reviewer that does not exist.
+				official = review.Official && review.Type != ReviewTypeApprove
+			case latestIDs[review.ReviewerID] == review.ID:
+				official, err = IsOfficialReviewer(ctx, issue, review.Reviewer)
+			}
+			if err != nil {
+				return err
+			}
+			if official == review.Official {
+				continue
+			}
+			if _, err := db.Exec(ctx, "UPDATE `review` SET official=? WHERE id=?", official, review.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // CreateReview creates a new review based on opts
 func CreateReview(ctx context.Context, opts CreateReviewOptions) (*Review, error) {
 	ctx, committer, err := db.TxContext(ctx)
@@ -566,13 +618,6 @@ func GetTeamReviewerByIssueIDAndTeamID(ctx context.Context, issueID, teamID int6
 // MarkReviewsAsStale marks existing reviews as stale
 func MarkReviewsAsStale(ctx context.Context, issueID int64) (err error) {
 	_, err = db.GetEngine(ctx).Exec("UPDATE `review` SET stale=? WHERE issue_id=?", true, issueID)
-
-	return err
-}
-
-// MarkReviewsAsNotStale marks existing reviews as not stale for a giving commit SHA
-func MarkReviewsAsNotStale(ctx context.Context, issueID int64, commitID string) (err error) {
-	_, err = db.GetEngine(ctx).Exec("UPDATE `review` SET stale=? WHERE issue_id=? AND commit_id=?", false, issueID, commitID)
 
 	return err
 }

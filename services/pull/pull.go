@@ -176,16 +176,26 @@ func NewPullRequest(ctx context.Context, repo *repo_model.Repository, issue *iss
 }
 
 // ChangeTargetBranch changes the target branch of this pull request, as the given user.
-func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer *user_model.User, targetBranch string) (err error) {
+func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer *user_model.User, targetBranch string) error {
+	dismissed, err := changeTargetBranch(ctx, pr, doer, targetBranch)
+	if err != nil {
+		return err
+	}
+	// This can start a scheduled merge, which needs the lock and must see the new target branch.
+	notifyDismissedReviews(ctx, doer, dismissed)
+	return nil
+}
+
+func changeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer *user_model.User, targetBranch string) (dismissed []*issues_model.Comment, err error) {
 	defer pullWorkingPool.Lock(fmt.Sprint(pr.ID))()
 
 	// Current target branch is already the same
 	if pr.BaseBranch == targetBranch {
-		return nil
+		return nil, nil
 	}
 
 	if pr.Issue.IsClosed {
-		return issues_model.ErrIssueIsClosed{
+		return nil, issues_model.ErrIssueIsClosed{
 			ID:     pr.Issue.ID,
 			RepoID: pr.Issue.RepoID,
 			Index:  pr.Issue.Index,
@@ -193,7 +203,7 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 	}
 
 	if pr.HasMerged {
-		return models.ErrPullRequestHasMerged{
+		return nil, models.ErrPullRequestHasMerged{
 			ID:         pr.ID,
 			IssueID:    pr.Index,
 			HeadRepoID: pr.HeadRepoID,
@@ -206,10 +216,10 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 	// Check if branches are equal
 	branchesEqual, err := IsHeadEqualWithBranch(ctx, pr, targetBranch)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if branchesEqual {
-		return git_model.ErrBranchesEqual{
+		return nil, git_model.ErrBranchesEqual{
 			HeadBranchName: pr.HeadBranch,
 			BaseBranchName: targetBranch,
 		}
@@ -218,7 +228,7 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 	// Check if pull request for the new target branch already exists
 	existingPr, err := issues_model.GetUnmergedPullRequest(ctx, pr.HeadRepoID, pr.BaseRepoID, pr.HeadBranch, targetBranch, issues_model.PullRequestFlowGithub)
 	if existingPr != nil {
-		return issues_model.ErrPullRequestAlreadyExists{
+		return nil, issues_model.ErrPullRequestAlreadyExists{
 			ID:         existingPr.ID,
 			IssueID:    existingPr.Index,
 			HeadRepoID: existingPr.HeadRepoID,
@@ -228,7 +238,7 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 		}
 	}
 	if err != nil && !issues_model.IsErrPullRequestNotExist(err) {
-		return err
+		return nil, err
 	}
 
 	// Set new target branch
@@ -237,7 +247,7 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 
 	// Refresh patch
 	if err := TestPatch(pr); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Update target branch, PR diff and status
@@ -249,16 +259,31 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 	// Update Commit Divergence
 	divergence, err := GetDiverging(ctx, pr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	pr.CommitsAhead = divergence.Ahead
 	pr.CommitsBehind = divergence.Behind
 
+	ctx, committer, err := db.TxContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer committer.Close()
+
 	if err := pr.UpdateColsIfNotMerged(ctx, "merge_base", "status", "conflicted_files", "changed_protected_files", "base_branch", "commits_ahead", "commits_behind"); err != nil {
-		return err
+		return nil, err
 	}
 
-	// Create comment
+	pr.Issue.PullRequest = pr
+	if err := issues_model.RecalculateReviewsOfficial(ctx, pr.Issue); err != nil {
+		return nil, fmt.Errorf("RecalculateReviewsOfficial: %w", err)
+	}
+	dismissed, err = markReviewsAsStale(ctx, doer, pr)
+	if err != nil {
+		return nil, err
+	}
+
+	// After the reviews, because submitting a review locks them in this order too
 	options := &issues_model.CreateCommentOptions{
 		Type:   issues_model.CommentTypeChangeTargetBranch,
 		Doer:   doer,
@@ -268,10 +293,10 @@ func ChangeTargetBranch(ctx context.Context, pr *issues_model.PullRequest, doer 
 		NewRef: targetBranch,
 	}
 	if _, err = issues_model.CreateComment(ctx, options); err != nil {
-		return fmt.Errorf("CreateChangeTargetBranchComment: %w", err)
+		return nil, fmt.Errorf("CreateChangeTargetBranchComment: %w", err)
 	}
 
-	return nil
+	return dismissed, committer.Commit()
 }
 
 func checkForInvalidation(ctx context.Context, requests issues_model.PullRequestList, repoID int64, doer *user_model.User, newCommitID string) error {
@@ -408,22 +433,11 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 		changed = differs
 	}
 	if changed {
-		if err := issues_model.MarkReviewsAsStale(ctx, pr.IssueID); err != nil {
-			return fmt.Errorf("MarkReviewsAsStale: %w", err)
-		}
-
-		pb, err := git_model.GetFirstMatchProtectedBranchRule(ctx, pr.BaseRepoID, pr.BaseBranch)
+		dismissed, err := markReviewsAsStale(ctx, doer, pr)
 		if err != nil {
-			return fmt.Errorf("GetFirstMatchProtectedBranchRule: %w", err)
+			return err
 		}
-		if pb != nil && pb.DismissStaleApprovals {
-			if err := DismissApprovalReviews(ctx, doer, pr); err != nil {
-				return fmt.Errorf("DismissApprovalReviews: %w", err)
-			}
-		}
-	}
-	if err := issues_model.MarkReviewsAsNotStale(ctx, pr.IssueID, newCommitID); err != nil {
-		log.Error("MarkReviewsAsNotStale: %v", err)
+		notifyDismissedReviews(ctx, doer, dismissed)
 	}
 
 	if testPatchErr != nil {
