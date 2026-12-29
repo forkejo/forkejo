@@ -23,6 +23,7 @@ import (
 	"code.forgejo.org/forgejo/runner/v13/act/jobparser"
 	act_model "code.forgejo.org/forgejo/runner/v13/act/model"
 	"github.com/gdgvda/cron"
+	"xorm.io/builder"
 )
 
 // StartScheduleTasks start the task
@@ -249,6 +250,26 @@ func CancelPreviousJobs(ctx context.Context, repoID int64, ref, workflowID strin
 
 // Cancels all pending jobs in the same repository with the same concurrency group.
 func CancelPreviousWithConcurrencyGroup(ctx context.Context, repoID int64, concurrencyGroup string) error {
+	return cancelWithConcurrencyGroup(ctx, repoID, concurrencyGroup, builder.NewCond())
+}
+
+// The concurrency group of a run that needs approval comes from a workflow nobody has approved: until it is approved,
+// the run only supersedes the runs of its pull request that need approval too, and ApproveRun cancels the others.
+func cancelPreviousWithConcurrencyGroupOfNewRun(ctx context.Context, run *actions_model.ActionRun) error {
+	if !run.NeedApproval {
+		return CancelPreviousWithConcurrencyGroup(ctx, run.RepoID, run.ConcurrencyGroup)
+	}
+	return cancelWithConcurrencyGroup(ctx, run.RepoID, run.ConcurrencyGroup, builder.Eq{
+		"action_run.pull_request_id": run.PullRequestID,
+		"action_run.need_approval":   true,
+	})
+}
+
+func cancelPreviousWithConcurrencyGroupOfApprovedRun(ctx context.Context, run *actions_model.ActionRun) error {
+	return cancelWithConcurrencyGroup(ctx, run.RepoID, run.ConcurrencyGroup, builder.Lt{"action_run.`index`": run.Index})
+}
+
+func cancelWithConcurrencyGroup(ctx context.Context, repoID int64, concurrencyGroup string, cond builder.Cond) error {
 	// Find all runs in the concurrency group which have at least one job that is still pending; we can't use the run's
 	// status for this because runs are set to failed if a single job is marked as failed, even if other jobs are still
 	// running.
@@ -256,6 +277,7 @@ func CancelPreviousWithConcurrencyGroup(ctx context.Context, repoID int64, concu
 	if err := db.GetEngine(ctx).Table("action_run").
 		Join("INNER", "action_run_job", "action_run_job.run_id = action_run.id").
 		Where("action_run.repo_id = ? AND action_run.concurrency_group = ?", repoID, strings.ToLower(concurrencyGroup)).
+		And(cond).
 		In("action_run_job.status", actions_model.PendingStatuses()).
 		Distinct("action_run.id").
 		Select("action_run.id").
