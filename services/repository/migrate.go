@@ -115,7 +115,13 @@ func MigrateRepositoryGitData(ctx context.Context, u *user_model.User,
 		repo.Owner = u
 	}
 
-	if err = repo_module.CheckDaemonExportOK(ctx, repo); err != nil {
+	latestRepo, err := repo_model.GetRepositoryByID(ctx, repo.ID)
+	if err != nil {
+		return repo, err
+	}
+	repo.IsPrivate = latestRepo.IsPrivate // may have been changed during the clone
+
+	if err = repo_module.CheckDaemonExportOK(ctx, latestRepo); err != nil {
 		return repo, fmt.Errorf("checkDaemonExportOK: %w", err)
 	}
 
@@ -214,9 +220,6 @@ func MigrateRepositoryGitData(ctx context.Context, u *user_model.User,
 		}
 
 		repo.IsMirror = true
-		if err = UpdateRepository(ctx, repo, false); err != nil {
-			return nil, err
-		}
 
 		// this is necessary for sync local tags from remote
 		configName := fmt.Sprintf("remote.%s.fetch", mirrorModel.GetRemoteName())
@@ -227,12 +230,16 @@ func MigrateRepositoryGitData(ctx context.Context, u *user_model.User,
 			return repo, fmt.Errorf("error in MigrateRepositoryGitData(git config --add <remote> +refs/tags/*:refs/tags/*): %w", err)
 		}
 	} else {
-		if err = repo_module.UpdateRepoSize(ctx, repo); err != nil {
-			log.Error("Failed to update size for repository: %v", err)
-		}
-		if repo, err = CleanUpMigrateInfo(ctx, repo); err != nil {
+		if err = CleanUpMigrateInfo(ctx, repo); err != nil {
 			return nil, err
 		}
+	}
+
+	if err = repo_model.UpdateRepositoryCols(ctx, repo, "is_empty", "default_branch", "wiki_branch", "is_mirror"); err != nil {
+		return nil, err
+	}
+	if err = repo_module.UpdateRepoSize(ctx, repo); err != nil {
+		log.Error("Failed to update size for repository: %v", err)
 	}
 
 	return repo, committer.Commit()
@@ -253,19 +260,19 @@ func cleanUpMigrateGitConfig(ctx context.Context, repoPath string) error {
 }
 
 // CleanUpMigrateInfo finishes migrating repository and/or wiki with things that don't need to be done for mirrors.
-func CleanUpMigrateInfo(ctx context.Context, repo *repo_model.Repository) (*repo_model.Repository, error) {
+func CleanUpMigrateInfo(ctx context.Context, repo *repo_model.Repository) error {
 	repoPath := repo.RepoPath()
 
 	_, _, err := git.NewCommand(ctx, "remote", "rm", "origin").RunStdString(&git.RunOpts{Dir: repoPath})
 	if err != nil && !git.IsRemoteNotExistError(err) {
-		return repo, fmt.Errorf("CleanUpMigrateInfo: %w", err)
+		return fmt.Errorf("CleanUpMigrateInfo: %w", err)
 	}
 
 	if repo.HasWiki() {
 		if err := cleanUpMigrateGitConfig(ctx, repo.WikiPath()); err != nil {
-			return repo, fmt.Errorf("cleanUpMigrateGitConfig (wiki): %w", err)
+			return fmt.Errorf("cleanUpMigrateGitConfig (wiki): %w", err)
 		}
 	}
 
-	return repo, UpdateRepository(ctx, repo, false)
+	return nil
 }
