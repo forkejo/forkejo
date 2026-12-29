@@ -483,6 +483,10 @@ func DeleteBranch(ctx context.Context, doer *user_model.User, repo *repo_model.R
 
 // DeleteBranchAfterMerge deletes the head branch after a PR was merged associated with the head branch.
 func DeleteBranchAfterMerge(ctx context.Context, doer *user_model.User, pr *issues_model.PullRequest, headRepo *git.Repository) error {
+	if pr.Flow != issues_model.PullRequestFlowGithub {
+		return nil // the head is not a branch, but a branch can have the same name
+	}
+
 	// Don't cleanup when there are other PR's that use this branch as head branch.
 	exist, err := issues_model.HasUnmergedPullRequestsByHeadInfo(ctx, pr.HeadRepoID, pr.HeadBranch)
 	if err != nil {
