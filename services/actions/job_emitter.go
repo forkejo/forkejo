@@ -65,8 +65,16 @@ func checkJobsOfRun(ctx context.Context, runID int64, recursionCount int) error 
 		return fmt.Errorf("checkJobsOfRun for runID %d hit recursion limit %d", runID, recursionCount)
 	}
 
+	run, err := actions_model.GetRunByID(ctx, runID)
+	if err != nil && !errors.Is(err, util.ErrNotExist) {
+		return err
+	}
+	if run != nil && run.IsAwaitingApproval() {
+		return nil
+	}
+
 	var jobs actions_model.ActionJobList
-	jobs, err := db.Find[actions_model.ActionRunJob](ctx, actions_model.FindRunJobOptions{RunID: runID})
+	jobs, err = db.Find[actions_model.ActionRunJob](ctx, actions_model.FindRunJobOptions{RunID: runID})
 	if err != nil {
 		return err
 	}

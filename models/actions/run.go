@@ -273,6 +273,12 @@ func (run *ActionRun) IsValid() bool {
 	return run.PreExecutionErrorCode == 0 && run.PreExecutionError == ""
 }
 
+// IsAwaitingApproval indicates whether approval can still release this ActionRun. NeedApproval alone stays set when a
+// run is cancelled before anybody approves it.
+func (run *ActionRun) IsAwaitingApproval() bool {
+	return run.NeedApproval && !run.Status.IsDone()
+}
+
 // CanBeRerun indicates whether this ActionRun can be rerun.
 func (run *ActionRun) CanBeRerun() bool {
 	if !run.IsValid() {
@@ -358,7 +364,8 @@ func clearRepoRunCountCache(ctx context.Context, repoID int64) {
 
 func condRunsThatNeedApproval(repoID, pullRequestID int64) builder.Cond {
 	// performance relies indexes on repo_id and pull_request_id
-	return builder.Eq{"repo_id": repoID, "pull_request_id": pullRequestID, "need_approval": true}
+	return builder.Eq{"repo_id": repoID, "pull_request_id": pullRequestID, "need_approval": true}.
+		And(builder.In("status", PendingStatuses()))
 }
 
 func GetRunsThatNeedApprovalByRepoIDAndPullRequestID(ctx context.Context, repoID, pullRequestID int64) ([]*ActionRun, error) {

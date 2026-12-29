@@ -213,7 +213,7 @@ func TestActionsTrust_ChangeStatus(t *testing.T) {
 		for _, run := range runsNotApproved {
 			run := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: run.ID})
 			assert.Equal(t, actions_model.StatusCancelled.String(), run.Status.String())
-			assert.False(t, run.NeedApproval)
+			assert.False(t, run.IsAwaitingApproval())
 		}
 	})
 
