@@ -178,7 +178,7 @@ func ApplySuggestions(ctx context.Context, doer *user_model.User, pr *issues_mod
 	// refs/pull/N/head (what the PR diff and suggestion previews resolve against) re-syncs only
 	// asynchronously after the push, but the caller reloads immediately — sync it now so the applied
 	// suggestion isn't resolved against the stale head.
-	if err := pull.PushToBaseRepo(ctx, pr); err != nil {
+	if err := pull.PushToBaseRepo(ctx, pr, doer); err != nil {
 		var sha string
 		if filesResponse != nil && filesResponse.Commit != nil {
 			sha = filesResponse.Commit.SHA

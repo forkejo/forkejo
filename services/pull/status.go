@@ -97,9 +97,6 @@ func syncReopenedHead(ctx context.Context, issueID int64, doer *user_model.User)
 	// The pull request reference can already be at a commit for which the reviews were never checked, if the pull request
 	// was closed before a push was processed. Therefore also compare with the commits that were approved.
 	oldCommitIDs := make(container.Set[string])
-	if pullCommitID != "" {
-		oldCommitIDs.Add(pullCommitID)
-	}
 	for _, approval := range approvals {
 		if !approval.Stale {
 			oldCommitIDs.Add(approval.CommitID)
@@ -115,7 +112,7 @@ func syncReopenedHead(ctx context.Context, issueID int64, doer *user_model.User)
 	if pullCommitID == headCommitID {
 		return nil
 	}
-	if err := PushToBaseRepo(ctx, pr); err != nil {
+	if err := PushToBaseRepo(ctx, pr, doer); err != nil {
 		return err
 	}
 	AddToTaskQueue(ctx, pr)

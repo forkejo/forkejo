@@ -288,6 +288,12 @@ func procReceivePullRequest(ctx context.Context,
 
 	// Set the new commit as reference of the pull request.
 	pr.HeadCommitID = newCommitID
+	if !pr.HasMerged {
+		// The new commit can be merged as soon as the reference points to it.
+		if err := pull_service.ValidatePullRequest(ctx, pr, newCommitID, currentCommitID, pusher); err != nil {
+			return nil, fmt.Errorf("failed to validate the pull request: %w", err)
+		}
+	}
 	if err = pull_service.UpdateRef(ctx, pr); err != nil {
 		if models.IsErrPullRequestHasMerged(err) {
 			return &private.HookProcReceiveRefResult{
@@ -309,7 +315,7 @@ func procReceivePullRequest(ctx context.Context,
 		return nil, fmt.Errorf("failed to load the issue of the pull request: %w", err)
 	}
 
-	// Validate pull request.
+	// Validate the pull request again, reviews can have been submitted before the reference was updated.
 	if err := pull_service.ValidatePullRequest(ctx, pr, newCommitID, currentCommitID, pusher); err != nil {
 		log.Error("ValidatePullRequest: %v", err)
 	}
