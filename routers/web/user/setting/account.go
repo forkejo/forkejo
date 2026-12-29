@@ -19,6 +19,7 @@ import (
 	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/validation"
 	"forgejo.org/modules/web"
+	"forgejo.org/routers/web/auth"
 	auth_method "forgejo.org/services/auth/method"
 	"forgejo.org/services/auth/source/db"
 	"forgejo.org/services/auth/source/smtp"
@@ -86,6 +87,11 @@ func AccountPost(ctx *context.Context) {
 				return
 			}
 		} else {
+			if err := auth.RenewSession(ctx); err != nil {
+				ctx.ServerError("RenewSession", err)
+				return
+			}
+
 			// Re-generate LTA cookie.
 			if len(ctx.GetSiteCookie(setting.CookieRememberName)) != 0 {
 				if err := ctx.SetLTACookie(ctx.Doer); err != nil {

@@ -70,7 +70,7 @@ func autoSignIn(ctx *context.Context) (bool, error) {
 	if u != nil {
 		isSucceed = true
 
-		if err := updateSession(ctx, nil, map[string]any{"uid": u.ID}); err != nil {
+		if err := updateSession(ctx, nil, map[string]any{"uid": u.ID, "passwordSalt": u.Salt}); err != nil {
 			return false, fmt.Errorf("unable to updateSession: %w", err)
 		}
 
@@ -357,7 +357,8 @@ func handleSignInFull(ctx *context.Context, u *user_model.User, remember, obeyRe
 		"twofaOpenID",
 		"linkAccount",
 	}, map[string]any{
-		"uid": u.ID,
+		"uid":          u.ID,
+		"passwordSalt": u.Salt,
 	}); err != nil {
 		ctx.ServerError("RegenerateSession", err)
 		return setting.AppSubURL + "/"
@@ -896,7 +897,8 @@ func handleAccountActivation(ctx *context.Context, user *user_model.User) {
 	log.Trace("User activated: %s", user.Name)
 
 	if err := updateSession(ctx, nil, map[string]any{
-		"uid": user.ID,
+		"uid":          user.ID,
+		"passwordSalt": user.Salt,
 	}); err != nil {
 		log.Error("Unable to regenerate session for user: %-v with email: %s: %v", user, user.Email, err)
 		ctx.ServerError("ActivateUserEmail", err)
@@ -964,6 +966,11 @@ func ActivateEmail(ctx *context.Context) {
 	// so this could be redirecting to the login page.
 	// Should users be logged in automatically here? (consider 2FA requirements, etc.)
 	ctx.Redirect(setting.AppSubURL + "/user/settings/account")
+}
+
+// RenewSession keeps the doer signed in after a change of their password, which ends all sessions of the account
+func RenewSession(ctx *context.Context) error {
+	return updateSession(ctx, nil, map[string]any{"uid": ctx.Doer.ID, "passwordSalt": ctx.Doer.Salt})
 }
 
 func updateSession(ctx *context.Context, deletes []string, updates map[string]any) error {

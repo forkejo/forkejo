@@ -13,6 +13,7 @@ import (
 	"forgejo.org/services/contexttest"
 	"forgejo.org/services/forms"
 
+	"code.forgejo.org/go-chi/session"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -92,7 +93,11 @@ func TestChangePassword(t *testing.T) {
 				Password:    req.NewPassword,
 				Retype:      req.Retype,
 			})
-			AccountPost(ctx)
+			session.Sessioner()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				ctx.Req = r
+				ctx.Session = session.GetSession(r)
+				AccountPost(ctx)
+			})).ServeHTTP(ctx.Resp, ctx.Req)
 
 			assert.Contains(t, ctx.Flash.ErrorMsg, req.Message)
 			assert.Equal(t, http.StatusSeeOther, ctx.Resp.Status())

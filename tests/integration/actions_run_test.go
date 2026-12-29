@@ -24,12 +24,10 @@ func TestActionRunDeletion(t *testing.T) {
 	user5 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5})
 	repo62 := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 62, OwnerID: user2.ID})
 
-	sessUser2 := loginUser(t, user2.Name)
-	sessUser5 := loginUser(t, user5.Name)
-
 	t.Run("Run removed", func(t *testing.T) {
 		defer unittest.OverrideFixtures("tests/integration/fixtures/TestActionRunDeletion")()
 		defer tests.PrepareTestEnv(t)()
+		sessUser2 := loginUser(t, user2.Name)
 
 		run := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: 34901})
 		job := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{RunID: run.ID})
@@ -53,6 +51,7 @@ func TestActionRunDeletion(t *testing.T) {
 	t.Run("Error if run has not completed", func(t *testing.T) {
 		defer unittest.OverrideFixtures("tests/integration/fixtures/TestActionRunDeletion")()
 		defer tests.PrepareTestEnv(t)()
+		sessUser2 := loginUser(t, user2.Name)
 
 		run := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: 34902})
 
@@ -68,6 +67,7 @@ func TestActionRunDeletion(t *testing.T) {
 	t.Run("Nothing happens if run does not belong to repository", func(t *testing.T) {
 		defer unittest.OverrideFixtures("tests/integration/fixtures/TestActionRunDeletion")()
 		defer tests.PrepareTestEnv(t)()
+		sessUser2 := loginUser(t, user2.Name)
 
 		run := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRun{ID: 34901})
 
@@ -82,6 +82,7 @@ func TestActionRunDeletion(t *testing.T) {
 
 	t.Run("Nothing happens if run does not exist", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		sessUser2 := loginUser(t, user2.Name)
 
 		unittest.AssertNotExistsBean(t, &actions_model.ActionRun{Index: 260871})
 
@@ -94,6 +95,8 @@ func TestActionRunDeletion(t *testing.T) {
 	t.Run("Removal requires ownership", func(t *testing.T) {
 		defer unittest.OverrideFixtures("tests/integration/fixtures/TestActionRunDeletion")()
 		defer tests.PrepareTestEnv(t)()
+		sessUser2 := loginUser(t, user2.Name)
+		sessUser5 := loginUser(t, user5.Name)
 
 		isCollaborator, err := repo_model.IsCollaborator(t.Context(), repo1.ID, user5.ID)
 		require.NoError(t, err)
@@ -135,11 +138,9 @@ func TestActionRunPrioritization(t *testing.T) {
 	user5 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5})
 	repo62 := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 62, OwnerID: user2.ID})
 
-	user2Sess := loginUser(t, user2.Name)
-	user5Sess := loginUser(t, user5.Name)
-
 	t.Run("Prioritize run", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 
@@ -169,6 +170,7 @@ func TestActionRunPrioritization(t *testing.T) {
 
 	t.Run("Prioritize completed run", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 
@@ -182,6 +184,8 @@ func TestActionRunPrioritization(t *testing.T) {
 
 	t.Run("Requires write permissions", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
+		user5Sess := loginUser(t, user5.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 
@@ -203,6 +207,7 @@ func TestActionRunPrioritization(t *testing.T) {
 
 	t.Run("Redirect URL contains supplied parameters", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 
@@ -228,11 +233,9 @@ func TestActionRunDeprioritization(t *testing.T) {
 	user5 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5})
 	repo62 := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 62, OwnerID: user2.ID})
 
-	user2Sess := loginUser(t, user2.Name)
-	user5Sess := loginUser(t, user5.Name)
-
 	t.Run("Deprioritize run", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 
@@ -262,6 +265,7 @@ func TestActionRunDeprioritization(t *testing.T) {
 
 	t.Run("Deprioritize completed run", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 
@@ -275,6 +279,8 @@ func TestActionRunDeprioritization(t *testing.T) {
 
 	t.Run("Requires write permissions", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
+		user5Sess := loginUser(t, user5.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 
@@ -296,6 +302,7 @@ func TestActionRunDeprioritization(t *testing.T) {
 
 	t.Run("Redirect URL contains supplied parameters", func(t *testing.T) {
 		defer tests.PrepareTestEnv(t)()
+		user2Sess := loginUser(t, user2.Name)
 
 		unittest.AssertSuccessfulInsert(t, fixtures)
 

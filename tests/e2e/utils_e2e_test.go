@@ -31,6 +31,9 @@ import (
 
 var rootPathRe = regexp.MustCompile("\\[repository\\]\nROOT\\s=\\s.*")
 
+// sessionUsers are the users of the prepared sessions
+var sessionUsers []*user_model.User
+
 func onForgejoRunTB(t testing.TB, callback func(testing.TB, *url.URL), prepare ...bool) {
 	if len(prepare) == 0 || prepare[0] {
 		defer tests.PrepareTestEnv(t, 1)()
@@ -106,9 +109,14 @@ func createSessions(t testing.TB) {
 	require.NoError(t, err)
 
 	createSessionCookie := stateHelper(t)
+	sessionUsers = nil
 
 	for _, user := range users {
 		u := unittest.AssertExistsAndLoadBean(t, &user_model.User{LowerName: strings.ToLower(user)})
+		// The first sign-in with a password would replace the outdated hash of the fixtures and end these sessions
+		require.NoError(t, u.SetPassword("password"))
+		require.NoError(t, user_model.UpdateUserCols(t.Context(), u, "passwd", "passwd_hash_algo", "salt"))
+		sessionUsers = append(sessionUsers, u)
 		for _, browser := range browsers {
 			for _, scope := range scopes {
 				stateFile := strings.ReplaceAll(strings.ToLower(fmt.Sprintf("state-%s-%s-%s.json", browser, user, scope)), " ", "-")
@@ -116,6 +124,19 @@ func createSessions(t testing.TB) {
 			}
 		}
 	}
+}
+
+// reloadFixtures keeps the passwords of the prepared users, a reload would end their sessions otherwise
+func reloadFixtures(ctx context.Context) error {
+	if err := unittest.LoadFixtures(); err != nil {
+		return err
+	}
+	for _, u := range sessionUsers {
+		if err := user_model.UpdateUserCols(ctx, u, "passwd", "passwd_hash_algo", "salt"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func stateHelper(t testing.TB) func(stateFile string, user *user_model.User) {
@@ -160,6 +181,8 @@ func stateHelper(t testing.TB) func(stateFile string, user *user_model.User) {
 		require.NoError(t, err)
 
 		err = s.Set("uid", user.ID)
+		require.NoError(t, err)
+		err = s.Set("passwordSalt", user.Salt)
 		require.NoError(t, err)
 
 		err = s.Release()

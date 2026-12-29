@@ -240,6 +240,7 @@ func webAuth(authMethod auth_service.Method) func(*context.Context) {
 			// auth was attempted on this request.  Without this check, an in-browser extension using git http w/ basic
 			// auth (example: Floccus) will clear the session every time it receives a 401 response (example: starting
 			// an auth workflow).
+			_ = ctx.Session.Delete("passwordSalt")
 			_ = ctx.Session.Delete("uid")
 		}
 	}
