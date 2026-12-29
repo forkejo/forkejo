@@ -474,11 +474,7 @@ func handleWorkflows(
 		}
 
 		if run.ConcurrencyType == actions_model.CancelInProgress {
-			if err := CancelPreviousWithConcurrencyGroup(
-				ctx,
-				run.RepoID,
-				run.ConcurrencyGroup,
-			); err != nil {
+			if err := cancelPreviousWithConcurrencyGroupOfNewRun(ctx, run); err != nil {
 				log.Error("CancelPreviousWithConcurrencyGroup: %v", err)
 			}
 		}

@@ -124,6 +124,19 @@ func CancelRun(ctx context.Context, run *actions_model.ActionRun) error {
 
 func ApproveRun(ctx context.Context, run *actions_model.ActionRun, doerID int64) error {
 	return db.WithTx(ctx, func(ctx context.Context) error {
+		dbRun, err := actions_model.GetRunByID(ctx, run.ID)
+		if err != nil {
+			return fmt.Errorf("could not load run %d: %w", run.ID, err)
+		}
+		if !dbRun.NeedApproval {
+			return nil
+		}
+		if dbRun.ConcurrencyType == actions_model.CancelInProgress {
+			if err := cancelPreviousWithConcurrencyGroupOfApprovedRun(ctx, dbRun); err != nil {
+				return fmt.Errorf("could not cancel the previous runs of the concurrency group of run %d: %w", run.ID, err)
+			}
+		}
+
 		jobs, err := actions_model.GetRunJobsByRunID(ctx, run.ID)
 		if err != nil {
 			return err

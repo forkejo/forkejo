@@ -279,6 +279,8 @@ func getConcurrencyCondition() builder.Cond {
 		// Blocking runs must be from the same repo & concurrency group
 		And(builder.Eq{"inner_run.repo_id": builder.Expr("outer_run.repo_id")}).
 		And(builder.Eq{"inner_run.concurrency_group": builder.Expr("outer_run.concurrency_group")}).
+		// The concurrency group of a run that needs approval comes from a workflow nobody has approved
+		And(builder.Eq{"inner_run.need_approval": false}.Or(builder.IsNull{"inner_run.need_approval"})).
 		And(
 			// Ideally the logic here would be that a blocking run is "not done", and "younger", which allows each run
 			// to be blocked on the previous runs in the concurrency group and therefore execute in order from oldest to
