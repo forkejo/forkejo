@@ -316,7 +316,9 @@ func procReceivePullRequest(ctx context.Context,
 	}
 
 	// Validate pull request.
-	pull_service.ValidatePullRequest(ctx, pr, newCommitID, currentCommitID, pusher)
+	if err := pull_service.ValidatePullRequest(ctx, pr, newCommitID, currentCommitID, pusher); err != nil {
+		log.Error("ValidatePullRequest: %v", err)
+	}
 
 	// TODO: call `InvalidateCodeComments`
 
