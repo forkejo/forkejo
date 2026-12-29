@@ -94,6 +94,11 @@ func IsUserAllowedToUpdate(ctx context.Context, pull *issues_model.PullRequest, 
 		return false, false, nil
 	}
 
+	// the update copies the base branch into the head repository
+	if !baseRepoPerm.CanRead(unit.TypeCode) {
+		return false, false, nil
+	}
+
 	if err := pull.LoadBaseRepo(ctx); err != nil {
 		return false, false, err
 	}

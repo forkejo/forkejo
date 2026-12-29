@@ -811,11 +811,30 @@ func PrepareBranchList(ctx *context.Context) {
 	ctx.Data["Branches"] = brs
 }
 
+func getSyncForkInfo(ctx *context.Context, branch string) (*api.SyncForkInfo, error) {
+	repo := ctx.Repo.Repository
+	if err := repo.GetBaseRepo(ctx); err != nil {
+		return nil, err
+	}
+
+	if repo.IsFork {
+		permBase, err := access_model.GetUserRepoPermission(ctx, repo.BaseRepo, ctx.Doer)
+		if err != nil {
+			return nil, err
+		}
+		if !permBase.CanRead(unit.TypeCode) {
+			return &api.SyncForkInfo{}, nil
+		}
+	}
+
+	return repo_service.GetSyncForkInfo(ctx, repo, branch)
+}
+
 func SyncFork(ctx *context.Context) {
 	redirectURL := fmt.Sprintf("%s/src/branch/%s", ctx.Repo.RepoLink, util.PathEscapeSegments(ctx.Repo.BranchName))
 	branch := ctx.FormString("branch")
 
-	syncForkInfo, err := repo_service.GetSyncForkInfo(ctx, ctx.Repo.Repository, branch)
+	syncForkInfo, err := getSyncForkInfo(ctx, branch)
 	if err != nil {
 		ctx.ServerError("GetSyncForkInfo", err)
 		return

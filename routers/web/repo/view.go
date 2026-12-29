@@ -55,7 +55,6 @@ import (
 	"forgejo.org/services/context"
 	funding_service "forgejo.org/services/funding"
 	issue_service "forgejo.org/services/issue"
-	repo_service "forgejo.org/services/repository"
 	files_service "forgejo.org/services/repository/files"
 
 	"code.forgejo.org/forgejo/runner/v13/act/model"
@@ -1179,7 +1178,7 @@ PostRecentBranchCheck:
 	}
 
 	if ctx.Repo.Repository.IsFork && ctx.Repo.IsViewBranch && len(ctx.Repo.TreePath) == 0 && ctx.Repo.CanWriteToBranch(ctx, ctx.Doer, ctx.Repo.BranchName) {
-		syncForkInfo, err := repo_service.GetSyncForkInfo(ctx, ctx.Repo.Repository, ctx.Repo.BranchName)
+		syncForkInfo, err := getSyncForkInfo(ctx, ctx.Repo.BranchName)
 		if err != nil {
 			ctx.ServerError("CanSync", err)
 			return
