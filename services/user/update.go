@@ -9,6 +9,7 @@ import (
 
 	"forgejo.org/models"
 	auth_model "forgejo.org/models/auth"
+	"forgejo.org/models/db"
 	user_model "forgejo.org/models/user"
 	password_module "forgejo.org/modules/auth/password"
 	"forgejo.org/modules/optional"
@@ -103,6 +104,7 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 		u.MaxRepoCreation = value
 		cols = append(cols, "max_repo_creation")
 	}
+	wasActive := u.IsActive
 	if has, value := opts.IsActive.Get(); has {
 		u.IsActive = value
 		cols = append(cols, "is_active")
@@ -150,7 +152,18 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 		cols = append(cols, "is_bot")
 	}
 
-	return user_model.UpdateUserCols(ctx, u, cols...)
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		if err := user_model.UpdateUserCols(ctx, u, cols...); err != nil {
+			return err
+		}
+		if u.IsActive == wasActive {
+			return nil
+		}
+		if u.IsActive {
+			return user_model.DeleteUserSetting(ctx, u.ID, user_model.SettingsKeyAccountDeactivated)
+		}
+		return user_model.SetUserSetting(ctx, u.ID, user_model.SettingsKeyAccountDeactivated, user_model.SettingAccountDeactivated)
+	})
 }
 
 type UpdateAuthOptions struct {

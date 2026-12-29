@@ -93,6 +93,28 @@ func TestUserActivateDeactivated(t *testing.T) {
 		assertStaysDeactivated(t, session, user, code)
 	})
 
+	t.Run("Unconfirmed address", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		user := signUp(t, "activated-by-admin")
+		session := loginUser(t, user.Name)
+		code := activationCode(t, user)
+		editAsAdmin(t, user.Name, map[string]any{"active": true})
+		unittest.AssertExistsAndLoadBean(t, &user_model.EmailAddress{UID: user.ID}, "is_activated = false")
+		editAsAdmin(t, user.Name, map[string]any{"active": false})
+		assertStaysDeactivated(t, session, user, code)
+	})
+
+	t.Run("Deactivated by an earlier version", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 4})
+		session := loginUser(t, user.Name)
+		user.IsActive = false
+		require.NoError(t, user_model.UpdateUserCols(t.Context(), user, "is_active"))
+		assertStaysDeactivated(t, session, user, activationCode(t, user))
+	})
+
 	t.Run("Changed address", func(t *testing.T) {
 		defer tests.PrintCurrentTest(t)()
 
@@ -108,9 +130,50 @@ func TestUserActivateDeactivated(t *testing.T) {
 		defer tests.PrintCurrentTest(t)()
 
 		user := signUp(t, "pending")
+		session := loginUser(t, user.Name)
+		oldCode := activationCode(t, user)
 		editAsAdmin(t, user.Name, map[string]any{"email": "corrected@example.com", "active": false})
+
+		session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user/activate", map[string]string{"code": oldCode, "password": userPassword}), http.StatusOK)
+		unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: user.ID}, "is_active = false")
 
 		assertCanActivate(t, user)
 		unittest.AssertExistsAndLoadBean(t, &user_model.EmailAddress{UID: user.ID, Email: "corrected@example.com"}, "is_activated = true")
+	})
+
+	t.Run("Address changed and account activated by an admin", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		user := signUp(t, "activated-with-address")
+		editAsAdmin(t, user.Name, map[string]any{"email": "activated@example.com", "active": true})
+
+		unittest.AssertExistsAndLoadBean(t, &user_model.EmailAddress{UID: user.ID, Email: "activated@example.com"}, "is_activated = true")
+		loginUserWithPassword(t, "activated@example.com", userPassword)
+	})
+
+	t.Run("Confirmation of the address removed by an admin", func(t *testing.T) {
+		defer tests.PrintCurrentTest(t)()
+
+		user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 10})
+		setConfirmed := func(value string) {
+			loginUser(t, "user1").MakeRequest(t, NewRequestWithValues(t, "POST", "/admin/emails/activate", map[string]string{
+				"uid":      "10",
+				"email":    user.Email,
+				"primary":  "1",
+				"activate": value,
+			}), http.StatusSeeOther)
+		}
+
+		session := loginUser(t, user.Name)
+		code := activationCode(t, user)
+		editAsAdmin(t, user.Name, map[string]any{"active": false})
+		setConfirmed("0")
+		unittest.AssertExistsAndLoadBean(t, &user_model.EmailAddress{UID: user.ID, Email: user.Email}, "is_activated = false")
+		assertStaysDeactivated(t, session, user, code)
+
+		setConfirmed("1")
+		unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: user.ID}, "is_active = true")
+		setConfirmed("0")
+		assertCanActivate(t, user)
 	})
 }
