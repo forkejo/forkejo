@@ -759,6 +759,7 @@ func (g *GitlabDownloader) GetPullRequests(page, perPage int) ([]*base.PullReque
 			ForeignIndex: pr.IID,
 			Context:      gitlabIssueContext{IsMergeRequest: true},
 			IsDraft:      pr.Draft,
+			Flow:         int64(pullRequestFlow(pr.SourceProjectID != pr.TargetProjectID)),
 		})
 
 		// SECURITY: Ensure that the PR is safe

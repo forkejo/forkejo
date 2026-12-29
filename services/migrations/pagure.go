@@ -169,6 +169,9 @@ type PagurePRResponse struct {
 		RepoFrom       struct {
 			FullURL string `json:"full_url"`
 		} `json:"repo_from"`
+		Project struct {
+			FullURL string `json:"full_url"`
+		} `json:"project"`
 	} `json:"requests"`
 }
 
@@ -596,6 +599,7 @@ func (d *PagureDownloader) GetPullRequests(page, perPage int) ([]*base.PullReque
 			},
 			ForeignIndex: int64(pr.ID),
 			Context:      PagureIssueContext{IsPullRequest: true},
+			Flow:         int64(pullRequestFlow(pr.RepoFrom.FullURL == "" || pr.RepoFrom.FullURL != pr.Project.FullURL)),
 		})
 
 		// SECURITY: Ensure that the PR is safe

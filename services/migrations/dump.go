@@ -449,6 +449,7 @@ func (g *RepositoryDumper) handlePullRequest(pr *base.PullRequest) error {
 	}
 
 	isFork := pr.IsForkPullRequest()
+	pr.Flow = int64(pullRequestFlow(hasUntrustedHead(pr)))
 
 	// Even if it's a forked repo PR, we have to change head info as the same as the base info
 	oldHeadOwnerName := pr.Head.OwnerName
@@ -524,29 +525,23 @@ func (g *RepositoryDumper) handlePullRequest(pr *base.PullRequest) error {
 				i++
 			}
 		}
+		g.prHeadCache[pr.Head.CloneURL+":"+pr.Head.Ref] = localRef
+	}
 
-		fetchArg := pr.Head.Ref + ":" + git.BranchPrefix + localRef
-		if strings.HasPrefix(fetchArg, "-") {
-			fetchArg = git.BranchPrefix + fetchArg
-		}
-
-		_, _, err := git.NewCommand(g.ctx, "fetch", "--no-tags").AddDashesAndList(remote, fetchArg).RunStdString(&git.RunOpts{Dir: g.gitPath()})
-		if err != nil {
-			log.Error("Fetch branch from %s failed: %v", pr.Head.CloneURL, err)
-			// We need to continue here so that the Head.Ref is reset and we attempt to set the gitref for the PR
-			// (This last step will likely fail but we should try to do as much as we can.)
-		} else {
-			// Cache the localRef as the Head.Ref - if we've failed we can always try again.
-			g.prHeadCache[pr.Head.CloneURL+":"+pr.Head.Ref] = localRef
-		}
+	// SECURITY: the head must not become a branch of the repository, pull requests from its branches are trusted
+	_, _, err := git.NewCommand(g.ctx, "fetch", "--no-tags").AddDashesAndList(remote, "+"+pr.Head.Ref+":"+pr.GetGitRefName()).RunStdString(&git.RunOpts{Dir: g.gitPath()})
+	if err != nil {
+		log.Error("Fetch branch from %s failed: %v", pr.Head.CloneURL, err)
+		// We need to continue here so that the Head.Ref is reset and we attempt to set the gitref for the PR
+		// (This last step will likely fail but we should try to do as much as we can.)
 	}
 
 	// Set the pr.Head.Ref to the localRef
 	pr.Head.Ref = localRef
 
-	// 5. Now if pr.Head.SHA == "" we should recover this to the head of this branch
+	// 5. Now if pr.Head.SHA == "" we should recover this to the head that was fetched
 	if pr.Head.SHA == "" {
-		headSha, err := g.gitRepo.GetBranchCommitID(localRef)
+		headSha, err := g.gitRepo.GetRefCommitID(pr.GetGitRefName())
 		if err != nil {
 			log.Error("unable to get head SHA of local head for PR #%d from %s in %s/%s. Error: %v", pr.Number, pr.Head.Ref, g.repoOwner, g.repoName, err)
 			return nil
