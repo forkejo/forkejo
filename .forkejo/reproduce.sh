@@ -144,86 +144,24 @@ awk -v lock="$lock" '
 	}
 	{ sub(/\r$/, "") }
 	toupper($1) == "FROM" {
-		for (i = 2; i <= NF; i++) {
-			if ($i ~ /^--/) {
-				continue
-			}
-			ref = $i
-			if (ref !~ /:[^\/]*$/) {
-				ref = ref ":latest"
-			}
-			if (ref in pinned) {
-				$i = pinned[ref]
-			}
-			break
+		if (last) {
+			exit
+		}
+		last = tolower($NF) == "build-env"
+		for (i = 2; $i ~ /^--/; i++) {}
+		ref = $i ~ /:[^\/]*$/ ? $i : $i ":latest"
+		if (ref in pinned) {
+			$i = pinned[ref]
 		}
 	}
 	{ print }
 ' "$src/Dockerfile" > "$dockerfile"
 
-unpinned=$(awk -v target=build-env '
-	function allowed(image) {
-		return image == "scratch" || image ~ /^[0-9]+$/ || (tolower(image) in stage) || image ~ /@sha256:[0-9a-f]+$/
-	}
-	/^[ \t]*#/ {
-		if (!started && tolower($0) ~ /^#[ \t]*syntax[ \t]*=/ && $0 !~ /@sha256:[0-9a-f]+/) {
-			print
-		}
-		next
-	}
-	NF { started = 1 }
-	toupper($1) == "FROM" {
-		if (in_target) {
-			exit
-		}
-		for (i = 2; i <= NF; i++) {
-			if ($i !~ /^--/) {
-				break
-			}
-		}
-		if (!allowed($i)) {
-			print
-		}
-		for (i = 2; i < NF; i++) {
-			if (toupper($i) == "AS") {
-				stage[tolower($(i + 1))] = 1
-				in_target = tolower($(i + 1)) == target
-			}
-		}
-		next
-	}
-	{
-		for (i = 1; i <= NF; i++) {
-			n = split($i, part, ",")
-			for (j = 1; j <= n; j++) {
-				value = ""
-				if (part[j] ~ /^--(mount=)?from=/) {
-					value = part[j]
-					sub(/^--(mount=)?from=/, "", value)
-				} else if (j > 1 && part[j] ~ /^from=/) {
-					value = substr(part[j], 6)
-				}
-				if (value != "" && !allowed(value)) {
-					print
-				}
-			}
-		}
-	}
-' "$dockerfile")
+# xx is the only earlier stage that the build copies from
+unpinned=$(grep -iE '^[[:space:]]*from[[:space:]]|^#[[:space:]]*syntax[[:space:]]*=|from=' "$dockerfile" | grep -vE '@sha256:|^COPY --from=xx ' || true)
 [ -z "$unpinned" ] || fail "images missing from $lock_source: $unpinned"
 
-pinned_images=$(awk '
-	toupper($1) == "FROM" {
-		for (i = 2; i <= NF; i++) {
-			if ($i ~ /@sha256:[0-9a-f]+$/) {
-				print $i
-			}
-		}
-		if (tolower($NF) == "build-env") {
-			exit
-		}
-	}
-' "$dockerfile" | sort -u)
+pinned_images=$(grep -oE '[^ =,]+@sha256:[0-9a-f]{64}' "$dockerfile" | sort -u)
 for pinned_image in $pinned_images; do
 	"$engine" pull "$pinned_image" >/dev/null 2>&1 && continue
 	original=$(original_repository "${pinned_image%@*}") || fail "can't pull $pinned_image"
@@ -267,7 +205,7 @@ buildinfo=$out/build/buildinfo.txt
 		docker buildx version
 	fi
 	echo
-	awk '{ sub(/\r$/, "") } toupper($1) == "FROM" { if (seen) exit; print; if (tolower($NF) == "build-env") seen = 1 }' "$dockerfile"
+	grep -i '^from ' "$dockerfile"
 } > "$buildinfo"
 
 log "using $engine, images pinned by $lock_source"
@@ -311,15 +249,8 @@ done
 log "writing checksums"
 (
 	cd "$out"
-	for file in forgejo-*; do
-		case $file in
-			*.sha256) ;;
-			*) sha256 "$file" > "$file.sha256" ;;
-		esac
-	done
-	printf '%s\n' forgejo-*.sha256 | LC_ALL=C sort | while read -r file; do
-		cat "$file"
-	done > SHA256SUMS
+	export LC_ALL=C
+	sha256 forgejo-* > SHA256SUMS
 )
 
 finished=1
