@@ -3107,7 +3107,13 @@ func UpdateIssueStatus(ctx *context.Context) {
 			continue
 		}
 		if issue.IsClosed != isClosed {
-			if err := issue_service.ChangeStatus(ctx, issue, ctx.Doer, &issues_model.PRNotificationInfo{MergedCommitID: ""}, isClosed); err != nil {
+			if err := pull_service.ChangeStatus(ctx, issue, ctx.Doer, &issues_model.PRNotificationInfo{MergedCommitID: ""}, isClosed); err != nil {
+				if git_model.IsErrBranchNotExist(err) {
+					ctx.JSON(http.StatusPreconditionFailed, map[string]any{
+						"error": ctx.Tr("repo.pulls.reopen_failed.head_branch"),
+					})
+					return
+				}
 				if issues_model.IsErrDependenciesLeft(err) {
 					ctx.JSON(http.StatusPreconditionFailed, map[string]any{
 						"error": ctx.Tr("repo.issues.dependency.issue_batch_close_blocked", issue.Index),
@@ -3254,7 +3260,7 @@ func NewComment(ctx *context.Context) {
 
 	// Only change the status if asked to, a plain comment has no status.
 	if form.Status != "" {
-		if err := issue_service.ChangeStatus(ctx, issue, ctx.Doer, &issues_model.PRNotificationInfo{}, form.Status == "close"); err != nil {
+		if err := pull_service.ChangeStatus(ctx, issue, ctx.Doer, &issues_model.PRNotificationInfo{}, form.Status == "close"); err != nil {
 			if errors.Is(err, user_model.ErrBlockedByUser) {
 				if issue.IsPull {
 					ctx.JSONError(ctx.Tr("repo.pulls.blocked_by_user"))

@@ -351,7 +351,9 @@ func TestPullRequest(ctx context.Context, doer *user_model.User, repoID, olderTh
 		}
 		if err == nil {
 			for _, pr := range prs {
-				ValidatePullRequest(ctx, pr, newCommitID, oldCommitID, doer)
+				if err := ValidatePullRequest(ctx, pr, newCommitID, oldCommitID, doer); err != nil {
+					log.Error("ValidatePullRequest: %v", err)
+				}
 
 				pr.HeadCommitID = newCommitID
 				notify_service.PullRequestSynchronized(ctx, doer, pr)
@@ -386,10 +388,11 @@ func TestPullRequest(ctx context.Context, doer *user_model.User, repoID, olderTh
 // Mark old reviews as stale if diff to mergebase has changed.
 // Dismiss all approval reviews if protected branch rule item enabled.
 // Update commit divergence.
-func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newCommitID, oldCommitID string, doer *user_model.User) {
+// It only returns an error if the reviews could not be updated.
+func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newCommitID, oldCommitID string, doer *user_model.User) error {
 	objectFormat := git.ObjectFormatFromName(pr.BaseRepo.ObjectFormatName)
 	if newCommitID == "" || newCommitID == objectFormat.EmptyObjectID().String() {
-		return
+		return nil
 	}
 
 	testPatchCtx, testPatchErr := getTestPatchCtx(ctx, pr, true)
@@ -406,16 +409,16 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 	}
 	if changed {
 		if err := issues_model.MarkReviewsAsStale(ctx, pr.IssueID); err != nil {
-			log.Error("MarkReviewsAsStale: %v", err)
+			return fmt.Errorf("MarkReviewsAsStale: %w", err)
 		}
 
 		pb, err := git_model.GetFirstMatchProtectedBranchRule(ctx, pr.BaseRepoID, pr.BaseBranch)
 		if err != nil {
-			log.Error("GetFirstMatchProtectedBranchRule: %v", err)
+			return fmt.Errorf("GetFirstMatchProtectedBranchRule: %w", err)
 		}
 		if pb != nil && pb.DismissStaleApprovals {
 			if err := DismissApprovalReviews(ctx, doer, pr); err != nil {
-				log.Error("DismissApprovalReviews: %v", err)
+				return fmt.Errorf("DismissApprovalReviews: %w", err)
 			}
 		}
 	}
@@ -424,7 +427,7 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 	}
 
 	if testPatchErr != nil {
-		return
+		return nil
 	}
 
 	divergence, err := git.GetDivergingCommits(ctx, testPatchCtx.gitRepo.Path, testPatchCtx.baseRev, testPatchCtx.headRev, testPatchCtx.env)
@@ -436,6 +439,7 @@ func ValidatePullRequest(ctx context.Context, pr *issues_model.PullRequest, newC
 			log.Error("UpdateCommitDivergence: %v", err)
 		}
 	}
+	return nil
 }
 
 // PushToBaseRepo pushes commits from branches of head repository to
