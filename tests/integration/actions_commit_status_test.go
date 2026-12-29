@@ -14,6 +14,7 @@ import (
 	repo_model "forgejo.org/models/repo"
 	"forgejo.org/models/unittest"
 	user_model "forgejo.org/models/user"
+	"forgejo.org/modules/git"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/test"
 	"forgejo.org/services/actions"
@@ -33,6 +34,8 @@ func TestActionsAutomerge(t *testing.T) {
 		user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
 		pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{ID: 2})
 		job := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunJob{ID: 292})
+
+		require.NoError(t, git.NewCommand(ctx, "update-ref", "refs/heads/branch2", "refs/pull/3/head").Run(&git.RunOpts{Dir: repo_model.RepoPath("user2", "repo1")}))
 
 		assert.False(t, pr.HasMerged, "PR should not be merged")
 		assert.Equal(t, issues_model.PullRequestStatusMergeable, pr.Status, "PR should be mergeable")
