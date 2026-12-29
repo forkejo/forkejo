@@ -429,7 +429,7 @@ Forgejo or set your environment appropriately.`, "")
 	fmt.Fprintf(out, " Processing %d references\n", count)
 
 	resp, extra := private.HookPostReceive(ctx, repoUser, repoName, hookOptions)
-	if resp == nil {
+	if extra.HasError() {
 		hookPrintMessages(messages)
 		return fail(ctx, extra.UserMsg, "HookPostReceive failed: %v", extra.Error)
 	}
