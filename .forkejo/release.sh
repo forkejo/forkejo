@@ -117,10 +117,14 @@ done
 github() {
 	curl -s --max-time 20 -o "$work/github.json" -w '%{http_code}' "https://api.github.com/repos/$mirror/$1" || true
 }
-attested=0 missing=0
+attested=0 missing=0 attestation=''
 while read -r digest _; do
 	case $(github "attestations/sha256:$digest") in
-		200) jq -e '.attestations | length > 0' "$work/github.json" >/dev/null 2>&1 && attested=$((attested + 1)) ;;
+		200)
+			jq -e '.attestations | length > 0' "$work/github.json" >/dev/null 2>&1 || continue
+			attested=$((attested + 1))
+			attestation=$(jq -r '[.attestations[].bundle_url // "" | capture("/(?<id>[0-9]+)[.]json").id | tonumber] | max // empty' "$work/github.json" 2>/dev/null) || attestation=''
+			;;
 		404) missing=$((missing + 1)) ;;
 	esac
 done < "$files/SHA256SUMS"
@@ -134,8 +138,10 @@ if [ -n "$run" ] && [ "$(github "actions/runs/$run/jobs")" = 200 ]; then
 		| if any(.conclusion != null and .conclusion != "success") then "failure" else (.[] | select(.name == "attest") | .conclusion // empty) end' "$work/github.json" 2>/dev/null) || result=''
 fi
 run_url=https://github.com/$mirror/actions/runs/$run
+github_note=". [GitHub Actions](https://github.com/$mirror/actions/workflows/reproduce.yml?query=branch%3A$tag) also rebuilds every release on its own, its run shows the result."
 if [ "$attested" = 6 ]; then
 	echo "GitHub Actions attested the same files" >&2
+	[ -z "$run" ] || github_note=", [GitHub Actions]($run_url)${attestation:+ ([provenance attestation](https://github.com/$mirror/attestations/$attestation))}."
 elif [ "$result" = success ] && [ "$missing" -gt 0 ]; then
 	echo "WARNING: GitHub Actions built other files, compare them before you publish: $run_url" >&2
 elif [ "$result" = failure ]; then
@@ -175,6 +181,6 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 </details>
 
-> All builds were independently [reproduced]($forge/src/branch/main/.forkejo/RELEASES.md#reproducible-builds) by: [Hetzner](${job_urls[0]}), [Vultr](${job_urls[1]}). [GitHub Actions](https://github.com/$mirror/actions/workflows/reproduce.yml?query=branch%3A$tag) also rebuilds every release on its own, its run shows the result.
+> All builds were independently [reproduced]($forge/src/branch/main/.forkejo/RELEASES.md#reproducible-builds) by: [Hetzner](${job_urls[0]}), [Vultr](${job_urls[1]})$github_note
 EOT
 echo "upload the files in $out/upload and end the release notes with $out/notes.md" >&2
