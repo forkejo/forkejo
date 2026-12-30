@@ -150,6 +150,7 @@ func RerunJob(ctx context.Context, job *actions_model.ActionRunJob) ([]*actions_
 	if needApproval {
 		return RerunAllJobs(ctx, job.Run)
 	}
+	job.Run.NeedApproval = false // still set if the run was cancelled before anybody approved it
 
 	var rerunJobs []*actions_model.ActionRunJob
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
