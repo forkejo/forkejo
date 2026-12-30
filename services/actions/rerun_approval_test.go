@@ -129,16 +129,28 @@ func TestRerun_RunNobodyApproved(t *testing.T) {
 	})
 
 	t.Run("Poster trusted by now", func(t *testing.T) {
-		run, _ := prepare(t, 3)
-		pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{ID: 3})
-		require.True(t, pr.IsForkPullRequest())
-		require.NoError(t, UpdateTrustedWithPullRequest(t.Context(), 30, pr, UserAlwaysTrusted))
+		for name, rerun := range map[string]func(t *testing.T, run *actions_model.ActionRun, job *actions_model.ActionRunJob) error{
+			"All jobs": func(t *testing.T, run *actions_model.ActionRun, _ *actions_model.ActionRunJob) error {
+				_, err := RerunAllJobs(t.Context(), run)
+				return err
+			},
+			"Single job": func(t *testing.T, _ *actions_model.ActionRun, job *actions_model.ActionRunJob) error {
+				_, err := RerunJob(t.Context(), job)
+				return err
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				run, job := prepare(t, 3)
+				pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{ID: 3})
+				require.True(t, pr.IsForkPullRequest())
+				require.NoError(t, UpdateTrustedWithPullRequest(t.Context(), 30, pr, UserAlwaysTrusted))
 
-		_, err := RerunAllJobs(t.Context(), run)
-		require.NoError(t, err)
-		run, job := loadRun(t)
-		assert.False(t, run.NeedApproval)
-		assert.Equal(t, actions_model.StatusWaiting, run.Status)
-		assert.Equal(t, actions_model.StatusWaiting, job.Status)
+				require.NoError(t, rerun(t, run, job))
+				run, job = loadRun(t)
+				assert.False(t, run.NeedApproval)
+				assert.Equal(t, actions_model.StatusWaiting, run.Status)
+				assert.Equal(t, actions_model.StatusWaiting, job.Status)
+			})
+		}
 	})
 }
