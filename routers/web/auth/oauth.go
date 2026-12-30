@@ -1109,15 +1109,6 @@ func SignInOAuthCallback(ctx *context.Context) {
 			return
 		} else if !setting.Service.AllowOnlyInternalRegistration && setting.OAuth2Client.EnableAutoRegistration {
 			// create new user with details from oauth2 provider
-			if gothUser.UserID == "" {
-				log.Error("OAuth2 Provider %s returned empty or missing field: UserID", authSource.Name)
-				if authSource.IsOAuth2() && authSource.Cfg.(*oauth2.Source).Provider == "openidConnect" {
-					log.Error("You may need to change the 'OPENID_CONNECT_SCOPES' setting to request all required fields")
-				}
-				err = fmt.Errorf("OAuth2 Provider %s returned empty or missing field: UserID", authSource.Name)
-				ctx.ServerError("CreateUser", err)
-				return
-			}
 			var missingFields []string
 			if gothUser.Email == "" {
 				missingFields = append(missingFields, "email")
@@ -1539,12 +1530,33 @@ func encodeCodeChallenge(codeVerifier string) (string, error) {
 	return codeChallenge, err
 }
 
+// isMissingUserID returns whether the provider didn't return an ID. All its users would share one account.
+func isMissingUserID(authSource *auth.Source, userID string) bool {
+	source, ok := authSource.Cfg.(*oauth2.Source)
+	if !ok {
+		return userID == ""
+	}
+	switch source.Provider {
+	case "github", "gitlab", "gitea":
+		return userID == "" || userID == "0" // these providers convert the ID from a number
+	case "openidConnect":
+		if userID == "" {
+			log.Error("You may need to change the 'OPENID_CONNECT_SCOPES' setting to request all required fields")
+		}
+	}
+	return userID == ""
+}
+
 // OAuth2UserLoginCallback attempts to handle the callback from the OAuth2 provider and if successful
 // login the user
 func oAuth2UserLoginCallback(ctx *context.Context, authSource *auth.Source, request *http.Request, response http.ResponseWriter) (*user_model.User, goth.User, error) {
 	gothUser, err := oAuth2FetchUser(ctx, authSource, request, response)
 	if err != nil {
 		return nil, goth.User{}, err
+	}
+
+	if isMissingUserID(authSource, gothUser.UserID) {
+		return nil, goth.User{}, fmt.Errorf("OAuth2 provider %s returned an empty or missing field: UserID", authSource.Name)
 	}
 
 	if _, _, err := remote_service.MaybePromoteRemoteUser(ctx, authSource, gothUser.UserID, gothUser.Email); err != nil {
