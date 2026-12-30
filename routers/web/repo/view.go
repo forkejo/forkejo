@@ -873,11 +873,13 @@ func Home(ctx *context.Context) {
 				return
 			}
 
-			if ctx.Repo.TreePath == "" {
-				feed.ShowBranchFeed(ctx, ctx.Repo.Repository, showFeedType)
-			} else {
-				feed.ShowFileFeed(ctx, ctx.Repo.Repository, showFeedType)
+			// These feeds show commits, like those of /rss/branch and /atom/branch
+			context.RequireRepoReader(unit_model.TypeCode)(ctx)
+			if ctx.Written() {
+				return
 			}
+
+			feed.RenderBranchFeed(showFeedType)(ctx)
 			return
 		}
 	}
