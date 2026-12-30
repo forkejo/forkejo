@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,9 @@ func handleCreateError(owner *user_model.User, err error) error {
 }
 
 func runMigrateTask(ctx context.Context, t *admin_model.Task) (err error) {
+	defer migrateLocks.Lock(strconv.FormatInt(t.RepoID, 10))()
+
+	migrated := false
 	defer func(ctx context.Context) {
 		if e := recover(); e != nil {
 			err = fmt.Errorf("PANIC whilst trying to do migrate task: %v", e)
@@ -51,7 +55,9 @@ func runMigrateTask(ctx context.Context, t *admin_model.Task) (err error) {
 		if err == nil {
 			err = admin_model.FinishMigrateTask(ctx, t)
 			if err == nil {
-				notify_service.MigrateRepository(ctx, t.Doer, t.Owner, t.Repo)
+				if migrated {
+					notify_service.MigrateRepository(ctx, t.Doer, t.Owner, t.Repo)
+				}
 				return
 			}
 
@@ -74,8 +80,8 @@ func runMigrateTask(ctx context.Context, t *admin_model.Task) (err error) {
 		return err
 	}
 
-	// if repository is ready, then just finish the task
-	if t.Repo.Status == repo_model.RepositoryReady {
+	// if the repository is already migrated, then just finish the task
+	if !t.Repo.IsBeingMigrated() {
 		return nil
 	}
 
@@ -134,6 +140,7 @@ func runMigrateTask(ctx context.Context, t *admin_model.Task) (err error) {
 
 	if err == nil {
 		log.Trace("Repository migrated [%d]: %s/%s", t.Repo.ID, t.Owner.Name, t.Repo.Name)
+		migrated = true
 		return nil
 	}
 

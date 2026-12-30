@@ -85,7 +85,9 @@ func TestRetryMigrateTask(t *testing.T) {
 		defer test.MockVariableValue(&taskQueue, testQueue)()
 
 		// Preconditions.
-		unittest.AssertExistsIf(t, true, &repo_model.Repository{ID: 20})
+		repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 20})
+		repo.Status = repo_model.RepositoryBeingMigrated
+		require.NoError(t, repo_model.UpdateRepositoryCols(t.Context(), repo, "status"))
 		unittest.AssertExistsIf(t, true, &admin_model.Task{RepoID: 20, Status: structs.TaskStatusFailed})
 		unittest.AssertExistsIf(t, true, &issues_model.Issue{RepoID: 20})
 		unittest.AssertCount(t, &repo_model.RepoUnit{RepoID: 20}, 5)
@@ -101,4 +103,54 @@ func TestRetryMigrateTask(t *testing.T) {
 		// Verify some beans were deleted.
 		unittest.AssertExistsIf(t, false, &issues_model.Issue{RepoID: 20})
 	})
+
+	t.Run("Canceled run still active", func(t *testing.T) {
+		require.NoError(t, unittest.PrepareTestDatabase())
+		repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 20})
+		repo.Status = repo_model.RepositoryBeingMigrated
+		require.NoError(t, repo_model.UpdateRepositoryCols(t.Context(), repo, "status"))
+		defer migrateLocks.Lock("20")()
+
+		require.NoError(t, RetryMigrateTask(t.Context(), 20))
+
+		unittest.AssertExistsIf(t, true, &admin_model.Task{RepoID: 20, Status: structs.TaskStatusFailed})
+		unittest.AssertExistsIf(t, true, &issues_model.Issue{RepoID: 20})
+	})
+
+	for name, status := range map[string]structs.TaskStatus{
+		"Finished": structs.TaskStatusFinished,
+		"Failed after the repository was migrated": structs.TaskStatusFailed,
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, unittest.PrepareTestDatabase())
+			task := unittest.AssertExistsAndLoadBean(t, &admin_model.Task{ID: 1002, RepoID: 20})
+			task.Status = status
+			require.NoError(t, task.UpdateCols(t.Context(), "status"))
+			unittest.AssertExistsIf(t, true, &repo_model.Repository{ID: 20}, "status = 0")
+
+			require.NoError(t, RetryMigrateTask(t.Context(), 20))
+
+			unittest.AssertExistsAndLoadBean(t, &admin_model.Task{ID: 1002, Status: status})
+			unittest.AssertExistsIf(t, true, &issues_model.Issue{RepoID: 20})
+		})
+	}
+}
+
+func TestRunMigrateTask_AlreadyMigrated(t *testing.T) {
+	defer unittest.OverrideFixtures("services/task/fixtures/TestRetryMigrateTask/")()
+	require.NoError(t, unittest.PrepareTestDatabase())
+
+	for _, status := range []repo_model.RepositoryStatus{repo_model.RepositoryReady, repo_model.RepositoryPendingTransfer} {
+		repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+		repo.Status = status
+		require.NoError(t, repo_model.UpdateRepositoryCols(t.Context(), repo, "status"))
+		task := unittest.AssertExistsAndLoadBean(t, &admin_model.Task{ID: 1001, RepoID: 1})
+		task.Status = structs.TaskStatusQueued
+		task.PayloadContent = "{}"
+
+		require.NoError(t, runMigrateTask(t.Context(), task))
+
+		unittest.AssertExistsAndLoadBean(t, &admin_model.Task{ID: 1001, Status: structs.TaskStatusFinished})
+		unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1, Status: status})
+	}
 }
