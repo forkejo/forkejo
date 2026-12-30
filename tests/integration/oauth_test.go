@@ -1817,7 +1817,7 @@ func TestSignUpViaOAuthLinking2FA(t *testing.T) {
 		assert.Equal(t, "/user/webauthn", test.RedirectURL(resp))
 	})
 
-	t.Run("Case-insensitive username", func(t *testing.T) {
+	t.Run("Username of a user with another email address", func(t *testing.T) {
 		defer mockCompleteUserAuth(func(res http.ResponseWriter, req *http.Request) (goth.User, error) {
 			return goth.User{
 				Provider: gitlabName,
@@ -1828,7 +1828,7 @@ func TestSignUpViaOAuthLinking2FA(t *testing.T) {
 		})()
 		req := NewRequest(t, "GET", fmt.Sprintf("/user/oauth2/%s/callback?code=XYZ&state=XYZ", gitlabName))
 		resp := MakeRequest(t, req, http.StatusSeeOther)
-		assert.Equal(t, "/", test.RedirectURL(resp))
+		assert.Equal(t, "/user/link_account", test.RedirectURL(resp))
 	})
 }
 

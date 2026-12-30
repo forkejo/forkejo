@@ -355,6 +355,7 @@ func handleSignInFull(ctx *context.Context, u *user_model.User, remember, obeyRe
 		"twofaSSOLTASourceID",
 		"twofaOpenID",
 		"linkAccount",
+		"linkAccountGothUser",
 	}, map[string]any{
 		"uid": u.ID,
 	}); err != nil {
@@ -566,6 +567,29 @@ func createAndHandleCreatedUser(ctx *context.Context, tpl base.TplName, form any
 	return handleUserCreated(ctx, u, gothUser)
 }
 
+// getUserByConfirmedPrimaryEmail returns ErrUserNotExist if the address isn't the confirmed primary address of an individual user.
+func getUserByConfirmedPrimaryEmail(ctx *context.Context, email string) (*user_model.User, error) {
+	address, err := user_model.GetEmailAddressByEmail(ctx, email)
+	if user_model.IsErrEmailAddressNotExist(err) {
+		return nil, user_model.ErrUserNotExist{Name: email}
+	} else if err != nil {
+		return nil, err
+	}
+	// Some database collations and strings.ToLower treat different characters as the same.
+	if !address.IsPrimary || !address.IsActivated || !util.ASCIIEqualFold(address.Email, email) {
+		return nil, user_model.ErrUserNotExist{Name: email}
+	}
+
+	user, err := user_model.GetUserByID(ctx, address.UID)
+	if err != nil {
+		return nil, err
+	}
+	if !user.IsIndividual() {
+		return nil, user_model.ErrUserNotExist{Name: email}
+	}
+	return user, nil
+}
+
 // createUserInContext creates a user and handles errors within a given context.
 // Optionally a template can be specified.
 func createUserInContext(ctx *context.Context, tpl base.TplName, form any, u *user_model.User, overwrites *user_model.CreateUserOverwriteOptions, gothUser *goth.User, allowLink bool) (ok bool) {
@@ -573,21 +597,18 @@ func createUserInContext(ctx *context.Context, tpl base.TplName, form any, u *us
 		if allowLink && (user_model.IsErrUserAlreadyExist(err) || user_model.IsErrEmailAlreadyUsed(err)) {
 			switch setting.OAuth2Client.AccountLinking {
 			case setting.OAuth2AccountLinkingAuto:
-				var user *user_model.User
-				user = &user_model.User{LowerName: strings.ToLower(u.Name)}
-				hasUser, err := user_model.GetUser(ctx, user)
-				if !hasUser || err != nil {
-					user = &user_model.User{Email: u.Email}
-					hasUser, err = user_model.GetUser(ctx, user)
-					if !hasUser || err != nil {
-						ctx.ServerError("UserLinkAccount", err)
-						return false
-					}
+				// The name doesn't identify the user, somebody else can have it at the provider.
+				user, err := getUserByConfirmedPrimaryEmail(ctx, gothUser.Email)
+				if err != nil && !user_model.IsErrUserNotExist(err) {
+					ctx.ServerError("UserLinkAccount", err)
+					return false
 				}
-
-				// TODO: probably we should respect 'remember' user's choice...
-				linkAccount(ctx, user, *gothUser, true)
-				return false // user is already created here, all redirects are handled
+				if err == nil {
+					// TODO: probably we should respect 'remember' user's choice...
+					linkAccount(ctx, user, *gothUser, true)
+					return false // user is already created here, all redirects are handled
+				}
+				fallthrough
 			case setting.OAuth2AccountLinkingLogin:
 				showLinkingLogin(ctx, *gothUser)
 				return false // user will be created only after linking login
@@ -931,6 +952,11 @@ func ActivateEmail(ctx *context.Context) {
 }
 
 func updateSession(ctx *context.Context, deletes []string, updates map[string]any) error {
+	// Another sign-in in this session must not link the account of one that didn't finish the second factor.
+	if updates["twofaUid"] != nil && updates["linkAccount"] == nil {
+		deletes = append(deletes, "linkAccount", "linkAccountGothUser")
+	}
+
 	if _, err := session.RegenerateSession(ctx.Resp, ctx.Req); err != nil {
 		return fmt.Errorf("regenerate session: %w", err)
 	}

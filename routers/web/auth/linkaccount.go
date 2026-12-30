@@ -59,24 +59,16 @@ func LinkAccount(ctx *context.Context) {
 	ctx.Data["user_name"] = uname
 	ctx.Data["email"] = email
 
-	if len(email) != 0 {
-		u, err := user_model.GetUserByEmail(ctx, email)
-		if err != nil && !user_model.IsErrUserNotExist(err) {
-			ctx.ServerError("UserSignIn", err)
-			return
-		}
-		if u != nil {
-			ctx.Data["user_exists"] = true
-		}
-	} else if len(uname) != 0 {
-		u, err := user_model.GetUserByName(ctx, uname)
-		if err != nil && !user_model.IsErrUserNotExist(err) {
-			ctx.ServerError("UserSignIn", err)
-			return
-		}
-		if u != nil {
-			ctx.Data["user_exists"] = true
-		}
+	u, err := user_model.GetUserByEmail(ctx, email)
+	if user_model.IsErrUserNotExist(err) {
+		u, err = user_model.GetUserByName(ctx, uname)
+	}
+	if err != nil && !user_model.IsErrUserNotExist(err) {
+		ctx.ServerError("UserSignIn", err)
+		return
+	}
+	if u != nil && u.IsIndividual() {
+		ctx.Data["user_exists"] = true
 	}
 
 	ctx.HTML(http.StatusOK, tplLinkAccount)
@@ -160,9 +152,10 @@ func linkAccount(ctx *context.Context, u *user_model.User, gothUser goth.User, r
 
 	if err := updateSession(ctx, nil, map[string]any{
 		// User needs to use 2FA, save data and redirect to 2FA page.
-		"twofaUid":      u.ID,
-		"twofaRemember": remember,
-		"linkAccount":   true,
+		"twofaUid":            u.ID,
+		"twofaRemember":       remember,
+		"linkAccount":         true,
+		"linkAccountGothUser": gothUser,
 	}); err != nil {
 		ctx.ServerError("RegenerateSession", err)
 		return
