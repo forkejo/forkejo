@@ -473,6 +473,7 @@ func UpdateRef(ctx context.Context, pr *issues_model.PullRequest) (err error) {
 			BaseBranch: current.BaseBranch,
 		}
 	}
+	pr.BaseBranch = current.BaseBranch // can have changed while waiting for the lock
 
 	if err := pr.LoadBaseRepo(ctx); err != nil {
 		log.Error("Unable to load base repository for PR[%d] Error: %v", pr.ID, err)
