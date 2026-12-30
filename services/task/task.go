@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 
 	admin_model "forgejo.org/models/admin"
 	"forgejo.org/models/db"
@@ -21,6 +22,7 @@ import (
 	"forgejo.org/modules/queue"
 	"forgejo.org/modules/setting"
 	"forgejo.org/modules/structs"
+	"forgejo.org/modules/sync"
 	"forgejo.org/modules/timeutil"
 	"forgejo.org/modules/util"
 	repo_service "forgejo.org/services/repository"
@@ -133,15 +135,42 @@ func CreateMigrateTask(ctx context.Context, doer, u *user_model.User, opts base.
 	return task, nil
 }
 
-// RetryMigrateTask will retry the migration.
+// migrateLocks keeps a migration from being retried while the canceled run of the same repository is still active
+var migrateLocks = sync.MutexMap{}
+
+// RetryMigrateTask will retry the migration if it failed.
 // All data, from a previous migration, is deleted before it's retried.
 func RetryMigrateTask(ctx context.Context, repoID int64) error {
+	migratingTask, ok, err := prepareMigrateRetry(ctx, repoID)
+	if err != nil || !ok {
+		return err
+	}
+	// The queue can run the task right away, which takes the lock.
+	return taskQueue.Push(migratingTask)
+}
+
+// prepareMigrateRetry deletes the data of the failed migration. It returns false if there is nothing to retry.
+func prepareMigrateRetry(ctx context.Context, repoID int64) (task *admin_model.Task, ok bool, err error) {
+	locked, unlock := migrateLocks.TryLock(strconv.FormatInt(repoID, 10))
+	defer unlock()
+	if !locked {
+		return nil, false, nil
+	}
+
 	migratingTask, err := admin_model.GetMigratingTask(ctx, repoID)
 	if err != nil {
-		return fmt.Errorf("GetMigratingTask: %w", err)
+		return nil, false, fmt.Errorf("GetMigratingTask: %w", err)
 	}
-	if migratingTask.Status == structs.TaskStatusQueued || migratingTask.Status == structs.TaskStatusRunning {
-		return nil
+	if migratingTask.Status != structs.TaskStatusFailed {
+		return nil, false, nil
+	}
+	// The task can also have failed after the repository was migrated.
+	repo, err := repo_model.GetRepositoryByID(ctx, repoID)
+	if err != nil {
+		return nil, false, fmt.Errorf("GetRepositoryByID: %w", err)
+	}
+	if !repo.IsBeingMigrated() {
+		return nil, false, nil
 	}
 
 	// The migration is being retried, it could've failed for a variety of cases.
@@ -150,17 +179,16 @@ func RetryMigrateTask(ctx context.Context, repoID int64) error {
 	// if we do not clean it up, the retry attempt will fail with absolute
 	// certainty.
 	if err := repo_service.DeleteRepositoryDirectly(ctx, repoID, repo_service.DeleteRepositoryOpts{IgnoreOrgTeams: true, KeepMigrationBeans: true}); err != nil {
-		return fmt.Errorf("DeleteRepositoryDirectly: %v", err)
+		return nil, false, fmt.Errorf("DeleteRepositoryDirectly: %v", err)
 	}
 
 	// Reset task status and messages
 	migratingTask.Status = structs.TaskStatusQueued
 	migratingTask.Message = ""
-	if err = migratingTask.UpdateCols(ctx, "status", "message"); err != nil {
-		return fmt.Errorf("task.UpdateCols: %w", err)
+	if err := migratingTask.UpdateCols(ctx, "status", "message"); err != nil {
+		return nil, false, fmt.Errorf("task.UpdateCols: %w", err)
 	}
-
-	return taskQueue.Push(migratingTask)
+	return migratingTask, true, nil
 }
 
 func SetMigrateTaskMessage(ctx context.Context, repoID int64, message string) error {
