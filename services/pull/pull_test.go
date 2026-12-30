@@ -135,3 +135,18 @@ func TestPullRequest_GetDefaultMergeMessage_GlobalTemplate(t *testing.T) {
 	assert.Equal(t, "Default merge message template", mergeMessage)
 	assert.Equal(t, "\nThis line was read from .forgejo/default_merge_message/MERGE_TEMPLATE.md", body)
 }
+
+func TestUpdateRef_TargetBranchChangedMeanwhile(t *testing.T) {
+	unittest.PrepareTestEnv(t)
+
+	pr := unittest.AssertExistsAndLoadBean(t, &issues_model.PullRequest{ID: 2})
+	require.NoError(t, pr.LoadBaseRepo(t.Context()))
+	headCommitID, err := git.GetFullCommitID(t.Context(), pr.BaseRepo.RepoPath(), pr.GetGitRefName())
+	require.NoError(t, err)
+	pr.HeadCommitID = headCommitID
+	_, err = db.GetEngine(t.Context()).ID(pr.ID).Cols("base_branch").Update(&issues_model.PullRequest{BaseBranch: "DefaultBranch"})
+	require.NoError(t, err)
+
+	require.NoError(t, UpdateRef(t.Context(), pr))
+	assert.Equal(t, "DefaultBranch", pr.BaseBranch)
+}
