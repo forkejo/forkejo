@@ -41,7 +41,7 @@ A release is signed and published only when these builds produce identical `SHA2
 1. The release manager's own build.
 2. One machine each at Hetzner and Vultr, rented for the job and started by [forkejo-builds/rebuild](https://forkejo.org/forkejo-builds/rebuild). That account owns nothing else, so neither the machines nor the service that rents them can change the fork or its releases.
 
-`.forkejo/release.sh <tag> <own build>` compares these builds and signs `SHA256SUMS` only if they match. The release notes link to the runs at Hetzner and Vultr.
+`.forkejo/release.sh <tag> <own build>` compares these builds and signs `SHA256SUMS` only if they match. The release notes link to the runs at Hetzner and Vultr, and to GitHub's if it has attested the same files by then.
 
 GitHub Actions is an independent check on top. On the [GitHub mirror](https://github.com/forkejo/forkejo), it rebuilds every release tag on amd64 and arm64 runners, attests the files it built, and compares them with the signed release after it is published. [Its runs](https://github.com/forkejo/forkejo/actions/workflows/reproduce.yml) are public and fail if the files differ. Releases don't wait for GitHub, so it can't hold up a security update.
 
