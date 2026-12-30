@@ -117,7 +117,7 @@ func migrateRepository(_ context.Context, doer *user_model.User, downloader base
 		}
 		log.Info("migrating repo infos is not supported, ignored")
 	}
-	repo.IsPrivate = opts.Private
+	repo.IsPrivate = repo.IsPrivate || opts.Private
 	repo.IsMirror = opts.Mirror
 	if opts.Description != "" {
 		repo.Description = opts.Description

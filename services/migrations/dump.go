@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -104,6 +105,21 @@ func (g *RepositoryDumper) setURLToken(remoteAddr string) (string, error) {
 	return remoteAddr, nil
 }
 
+// hasUnknownVisibility returns whether the source can be private without its service telling it. A source that can be
+// cloned from another server without credentials is public.
+func hasUnknownVisibility(opts base.MigrateOptions) bool {
+	switch opts.GitServiceType {
+	case structs.GithubService, structs.GiteaService, structs.GitlabService, structs.GogsService, structs.GitBucketService,
+		structs.ForgejoService, structs.BitbucketDataCenterService:
+		return false
+	}
+	if opts.AuthUsername != "" || opts.AuthPassword != "" || opts.AuthToken != "" {
+		return true
+	}
+	u, err := url.Parse(opts.CloneAddr)
+	return err != nil || u.User != nil || !slices.Contains([]string{"http", "https", "git"}, u.Scheme)
+}
+
 // CreateRepo creates a repository
 func (g *RepositoryDumper) CreateRepo(repo *base.Repository, opts base.MigrateOptions) error {
 	f, err := os.Create(filepath.Join(g.baseDir, "repo.yml"))
@@ -118,7 +134,7 @@ func (g *RepositoryDumper) CreateRepo(repo *base.Repository, opts base.MigrateOp
 		"description":  repo.Description,
 		"clone_addr":   opts.CloneAddr,
 		"original_url": repo.OriginalURL,
-		"is_private":   opts.Private,
+		"is_private":   repo.IsPrivate || hasUnknownVisibility(opts),
 		"service_type": opts.GitServiceType,
 		"wiki":         opts.Wiki,
 		"issues":       opts.Issues,
@@ -689,9 +705,11 @@ func RestoreRepository(ctx context.Context, baseDir, ownerName, repoName string,
 		return err
 	}
 	tp, _ := strconv.Atoi(opts["service_type"])
+	isPrivate, _ := strconv.ParseBool(opts["is_private"])
 
 	migrateOpts := base.MigrateOptions{
 		GitServiceType: structs.GitServiceType(tp),
+		Private:        isPrivate,
 	}
 	if err := updateOptionsUnits(&migrateOpts, units); err != nil {
 		return err
